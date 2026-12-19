@@ -60,7 +60,7 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 <div hidden id="forecastarea"><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
 <aside class="panel pad watch">
 <svg class="mesh" id="mesh" viewBox="0 0 290 160" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eyebrow">Мониторинг модели</div><h2 id="model">Cented</h2><span id="token"></span><div class="line"><strong id="action"></strong><small id="age"></small></div><div id="why"></div><div class="mode pill" id="modelmode"><i data-icon="wave"></i>Автоматический вход и выход</div><div class="activity" id="activity"></div><div class="notice" id="notice"></div></aside>
-<div style="min-width:0"><section class="feed panel" id="feed"><div class="row feedhead"><h2>Лента событий</h2><select id="orders"></select><div class="tabs flat"><button id="archive">История</button><button id="stream" disabled>Поток</button></div></div><div class="scroll"><table><thead><tr><th>Сигнал UTC</th><th>Объём</th><th>План</th><th>Вход</th><th>Выход</th><th>Удержание</th><th>Статус</th><th>Итог</th></tr></thead><tbody id="rows"></tbody></table></div></section></div>
+<div style="min-width:0"><section class="feed panel" id="feed"><div class="row feedhead"><h2>Лента событий</h2><select id="orders"></select><div class="tabs flat"><button id="archive">История</button><button id="stream" disabled>Поток</button></div></div><div class="scroll"><table><thead><tr><th>Сигнал UTC</th><th>Объём</th><th>План</th><th>Вход</th><th>Конец попытки</th><th>Удержание</th><th>Статус</th><th>PnL / стресс</th></tr></thead><tbody id="rows"></tbody></table></div></section></div>
 <div class="rhs"><section class="panel pad"><div class="spread"><h2>Открытые позиции</h2><small id="nopen"></small></div><div id="pos"></div></section>
 <section class="panel pad" id="settings"><div class="spread"><h2>Параметры бота</h2><button class="lime" id="edit">Настроить</button></div>
 <div class="kv" id="params"></div><form id="form" hidden><div class="kv" id="fields"></div><div class="line"><button class="limebtn">Применить</button><button type="button" class="lime" id="halt">Пауза входов</button></div><p id="saved"></p><p>Оба счёта работают отдельно. Пауза блокирует новые сигналы на обоих. Поданные заявки и открытые позиции сохраняют свои сроки. Настройки действуют до перезапуска.</p></form></section></div></div>
@@ -79,11 +79,23 @@ for(let i=0;i<42;i++){
  $('mesh').insertAdjacentHTML('beforeend','<path d="M-20 '+(75+75*a)+' C85 '+(120-78*a)+',125 '+(-88+337*a)+',312 '+(142-176*a)+'" fill="none" stroke="#bcf873" opacity="'+(.25+.39*a)+'" stroke-width=".95"/>')
 }
 let frozen=false,range=60;
+// Keep legacy risk-account equity distinct from outcomes with an executable paper quote.
+function accountingView(s){
+ const e=s.execution,unknown=e?.unknown_count??s.missing,priced=e?.priced_count??((s.filled!=null&&unknown!=null)?s.filled-unknown:null);
+ const known=e?.known_pnl??((unknown===0)?s.net:null);
+ return {known,priced,unknown,wins:s.wins,rate:priced>0?s.wins/priced:null,
+   stress:e?.stress_pnl??s.net,writeoff:e?.stress_writeoff??(unknown===0?0:null)}
+}
+function pnlCell(o){
+ if(o.kind==='SELL')return '<span class="'+colour(o.pnl)+'">'+usd(o.pnl)+'</span>';
+ if(o.kind==='UNKNOWN')return '— <small title="Не было котировки для демопродажи">стресс: '+usd(o.pnl)+'</small>';
+ return '—'
+}
 function stats(s){
-let cfg=live?L.config:{profile:20,percent:5,delay:2,hold:0,dd:10},money=v=>'$'+v.toFixed(2);
-$('cards').innerHTML=[['cash','Капитал',money(cfg.profile+s.net),'После закрытия позиций'],['pnl','Реализованный PnL',usd(s.net),'С учётом комиссий'],['target','Доля прибыльных',s.filled?pc(s.wins/s.filled):'—',s.wins+' из '+s.filled+' сделок'],['shield','Наблюдаемая просадка',pc(s.dd),'От пика капитала']].map(([i,k,v,z])=>'<div class="metric"><div class="label">'+icon(i)+k+'</div><div class="big">'+v+'</div><small>'+z+'</small></div>').join('');
+let cfg=live?L.config:{profile:20,percent:5,delay:2,hold:0,dd:10},money=v=>'$'+v.toFixed(2),a=accountingView(s);
+$('cards').innerHTML=[['cash','Капитал · стресс',money(cfg.profile+a.stress),'Без цены выхода остаток оценён в ноль'],['pnl','PnL по выходам с ценой',usd(a.known),a.known==null?'В архиве нет отдельной суммы':'Без неизвестных выходов · после издержек'],['target','В плюсе среди выходов с ценой',a.rate==null?'—':pc(a.rate),a.wins+' из '+(a.priced??'—')+' оценённых'],['shield','Просадка · стресс',pc(s.dd),'От пика стресс-баланса']].map(([i,k,v,z])=>'<div class="metric"><div class="label">'+icon(i)+k+'</div><div class="big">'+v+'</div><small>'+z+'</small></div>').join('');
 $('usd').textContent='$57.75';$('conn').textContent=live?L.status:'История';$('conn').className='status '+(live?'':'idle');
-$('activity').innerHTML=[['Сигналы',s.signals],['Закрыто',s.filled],['В плюсе',s.wins],['Списано',s.missing]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
+$('activity').innerHTML=[['Сигналы',s.signals],['Выход с ценой',a.priced??'—'],['Цена неизвестна',a.unknown??'—'],['Стресс-списание',usd(a.writeoff)]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
 $('nopen').textContent=+s.open_order+' / 1';let o=book.at(-1);$('pos').textContent=s.open_order?o.mint+' · '+usd(o.size)+' · '+o.kind:'Сейчас нет открытых позиций';
 $('params').innerHTML=[['Размер входа','Авто ≤ '+cfg.percent+'%'],['Задержка заявки',(cfg.delay-1)+' с'],['Выход',cfg.hold?'До '+cfg.hold+' с':'По модели'],['Лимит просадки',cfg.dd+'%']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
 $('model').textContent='Счёт '+money(cfg.profile);$('edit').textContent=live?'Настроить':'Только в потоке';$('edit').disabled=!live;if(!live)$('form').hidden=true
@@ -186,8 +198,8 @@ function render(){
 book=live?L.book:A;stats(live?L.summary:R.single);$('stream').className=live?'active':'';$('archive').className=live?'':'active';$('research').hidden=live;
 $('modelmode').textContent=live&&L.market_source==='PumpSwap'?'PumpSwap · только наблюдение':'Автоматический демовход и выход';
 $('notice').textContent=live?L.status+(L.diagnostics?' · уведомлений RPC '+L.diagnostics.notifications+' · кривая '+L.diagnostics.target_events+' · PumpSwap: подтверждено покупок '+(L.diagnostics.amm_buy||0)+', продаж '+(L.diagnostics.amm_sell||0)+' из '+(L.diagnostics.amm_events||0)+' событий AMM'+(L.diagnostics.amm_pending_pools?' · проверка пула':'')+(L.diagnostics.amm_lookup_status?' · '+L.diagnostics.amm_lookup_status:'')+(L.diagnostics.last_error?' · ошибка '+L.diagnostics.last_error:''):'')+(L.diagnostics?.amm_pool?' · пул '+L.diagnostics.amm_pool.slice(0,8)+'…':'')+' · '+L.note+' · медиана возраста события кривой '+(L.lag==null?'нет данных':Math.round(L.lag)+' мс')+' · расчёт '+(L.compute||0).toFixed(2)+' мс · поток '+L.trades:'7 октября 2026 UTC · один счёт на 11 отрезков. В журнале ниже — независимые почасовые прогоны. Выбери сделку и двигай ползунок.';
-$('orders').hidden=live;$('orders').innerHTML=book.map((o,i)=>'<option value="'+i+'">'+clock(o.signal)+' · '+o.kind+' · '+usd(o.pnl)+'</option>').join('');
-$('rows').innerHTML=book.map((o,i)=>'<tr data-i="'+i+'"><td>'+clock(o.signal)+'</td><td>'+usd(o.size)+'</td><td>'+o.initial+' с</td><td>'+clock(o.buy)+'</td><td>'+clock(o.end)+'</td><td>'+(o.buy&&o.end?o.end-o.buy+' с':'—')+'</td><td>'+o.kind+'</td><td class="'+colour(o.pnl)+'">'+usd(o.pnl)+'</td></tr>').reverse().join('')||'<tr><td colspan="8">Нет заявок</td></tr>';
+$('orders').hidden=live;$('orders').innerHTML=book.map((o,i)=>'<option value="'+i+'">'+clock(o.signal)+' · '+o.kind+' · '+(o.kind==='UNKNOWN'?'стресс ': '')+(o.kind==='SELL'||o.kind==='UNKNOWN'?usd(o.pnl):'—')+'</option>').join('');
+$('rows').innerHTML=book.map((o,i)=>'<tr data-i="'+i+'"><td>'+clock(o.signal)+'</td><td>'+usd(o.size)+'</td><td>'+o.initial+' с</td><td>'+clock(o.buy)+'</td><td>'+clock(o.end)+'</td><td>'+(o.buy&&o.end?o.end-o.buy+' с':'—')+'</td><td>'+o.kind+'</td><td>'+pnlCell(o)+'</td></tr>').reverse().join('')||'<tr><td colspan="8">Нет заявок</td></tr>';
 pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)))}
 function reverse(){let w=$('window').value;
 $('reverse').innerHTML=R.holdout.reverse.map((r,i)=>'<tr><td>'+['3–5','5–10','10–20','20–50','50–100','100+'][i]+'%</td><td>'+r.count+'</td><td>'+r.matched+'</td>'+['buyers','buy_share','change','repeat'].map(k=>'<td>'+r.diff[k+'_'+w+'s'].toFixed(4)+'</td>').join('')+'</tr>').join('')}
