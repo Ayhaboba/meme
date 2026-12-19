@@ -28,6 +28,64 @@
       23770
     ]
   },
+  "00016": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00016.parquet",
+    "bytes": 344312587,
+    "sha256": "db90859dbd371141a6e8c2f673d478462ef79da2ace6a1bcfa6fa06e91c2a9a0",
+    "fields": [
+      "id",
+      "mint",
+      "tx_signature",
+      "event_time",
+      "seconds_since_launch",
+      "is_buy",
+      "sol_amount",
+      "token_amount",
+      "user_wallet",
+      "v_tokens_bonding_curve",
+      "v_sol_bonding_curve",
+      "market_cap_sol",
+      "price_sol",
+      "curve_pct_depleted",
+      "source"
+    ],
+    "time": "event_time",
+    "rows_start_end_mints": [
+      1966080,
+      "2026-07-13 10:20:14.799795+00:00",
+      "2026-07-14 13:21:20.371612+00:00",
+      20109
+    ]
+  },
+  "00017": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00017.parquet",
+    "bytes": 27991939,
+    "sha256": "3e48808f2ee97c7238af48446ef1ee2028b93fed58f11715dce6ef5a15fbe580",
+    "fields": [
+      "id",
+      "mint",
+      "tx_signature",
+      "event_time",
+      "seconds_since_launch",
+      "is_buy",
+      "sol_amount",
+      "token_amount",
+      "user_wallet",
+      "v_tokens_bonding_curve",
+      "v_sol_bonding_curve",
+      "market_cap_sol",
+      "price_sol",
+      "curve_pct_depleted",
+      "source"
+    ],
+    "time": "event_time",
+    "rows_start_end_mints": [
+      158405,
+      "2026-07-14 13:18:52.774500+00:00",
+      "2026-07-14 15:02:54.115887+00:00",
+      1837
+    ]
+  },
   "00015": {
     "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00015.parquet",
     "bytes": 347986099,

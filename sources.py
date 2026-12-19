@@ -4,6 +4,8 @@ import json,urllib.request,shutil,hashlib,sys
 BASE='https://huggingface.co/datasets/'
 V2='Slinky21/Pumpfun_v2_dataset/p01_2026-08_to_2026-11/2026-10_d01-12/trade/trade_20261007T152955.parquet'
 FILES={'00014':'Slinky21/Pumpfun_Memecoin_Corpus/trades/trades-00014.parquet',
+'00016':'Slinky21/Pumpfun_Memecoin_Corpus/trades/trades-00016.parquet',
+'00017':'Slinky21/Pumpfun_Memecoin_Corpus/trades/trades-00017.parquet',
 '00015':'Slinky21/Pumpfun_Memecoin_Corpus/trades/trades-00015.parquet',
 'oct':'pumpdatafun/pump-fun-trades-sample/data/pumpdata-2026-10-15-00003-of-00004.parquet',
 'v2':V2,'swap':'biznus1/pumpswap-historical-trades/pumpswap_sample_1hr.parquet',
