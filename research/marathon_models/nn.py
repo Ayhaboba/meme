@@ -41,7 +41,7 @@ class Temporal(nn.Module):
         return self.readout(z)
 
 
-def fit_predict(name, train, targets, other, seed):
+def fit_predict(name, train, targets, other, seed, *, constructor=Temporal):
     torch.manual_seed(seed)
     torch.set_num_threads(1)
     rng=np.random.default_rng(seed)
@@ -60,7 +60,7 @@ def fit_predict(name, train, targets, other, seed):
     xm, xe=x_form(train),x_form(other)
     observed=torch.as_tensor(np.isfinite(targets))
     y=torch.as_tensor(np.nan_to_num((targets-y_m)/y_s,nan=0),dtype=torch.float32)
-    model=Temporal(name)
+    model=constructor(name)
     opt=torch.optim.AdamW(model.parameters(),lr=.002,weight_decay=.015)
     model.train()
     for _ in range(10):

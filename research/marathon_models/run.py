@@ -113,7 +113,7 @@ def atomic(path, value):
 
 def event(path, state, model, phase, **extra):
     name, family, candidate = model
-    row={"author":"models","experiment_id":"MB1."+name,"mechanism_id":name,
+    row={"author":"models","experiment_id":state["bank_id"]+"."+name,"mechanism_id":name,
          "family":family,"kind":"model" if candidate else "validation","status":phase,
          "timestamp":utc_now(),"source_sha":state["source_sha256"],"priced_n":0,
          "matched_strict":False,"prereg_sha":state["prereg_sha256"],**extra}
@@ -122,13 +122,16 @@ def event(path, state, model, phase, **extra):
         f.flush()
 
 
-def method(name, xtr,ytr,xev, vrows,trows,yv,yt,prereg):
+def method(name, xtr,ytr,xev, trainrows,vrows,trows,yv,yt,prereg):
     begin=time.monotonic()
     p,warn=predictions(name,xtr,ytr,xev,prereg["seed"])
+    return evaluate_predictions(name,p,warn,vrows,trows,yv,yt,prereg,begin,loc_only=(name=="lad"))
+
+
+def evaluate_predictions(name,p,warn,vrows,trows,yv,yt,prereg,begin,*,loc_only=False):
     if p.shape!=(len(yv)+len(yt),3) or not np.isfinite(p).all():
         raise ValueError("invalid fit output")
     pv,pt=p[:len(yv)],p[len(yv):]
-    loc_only=name=="lad"
     v_ids=preliminary(vrows,pv,decision_capable=not loc_only)
     t_ids=preliminary(trows,pt,decision_capable=not loc_only)
     n=prereg["random_paths"]; seed=prereg["seed"]
@@ -146,19 +149,19 @@ def method(name, xtr,ytr,xev, vrows,trows,yv,yt,prereg):
             "prediction_sha":array_hash(p),"outcome_sha":array_hash(np.concatenate((yv,yt)))}
 
 
-def run(args):
+def run(args, *, prereg_file=PREREG, evaluator=method, bank_id="MB1"):
     with threadpool_limits(limits=1):
-        return _run(args)
+        return _run(args, prereg_file, evaluator, bank_id)
 
 
-def _run(args):
-    prereg=json.loads(PREREG.read_text())
+def _run(args, prereg_file, evaluator, bank_id):
+    prereg=json.loads(prereg_file.read_text())
     rows,valid,test,digest,skipped,embargo=load(args.corpus,prereg)
     costs=prereg["additional_adverse_cost_fraction"]
     x=sequence(rows); xe=sequence(valid+test)
     yt=targets(test,costs); yv=targets(valid,costs,cutoff=prereg["split"][1])
     y=targets(rows,costs,cutoff=prereg["split"][0])
-    state={"schema":prereg["schema"],"scope":"historical proxy only; no confirmatory inference","prereg_sha256":sha256(PREREG.read_bytes()).hexdigest(),
+    state={"schema":prereg["schema"],"scope":"historical proxy only; no confirmatory inference","prereg_sha256":sha256(prereg_file.read_bytes()).hexdigest(),"bank_id":bank_id,
            "source_sha256":digest,"start":utc_now(),"phases":{"train":harness.split_note(rows),"validation":harness.split_note(valid),"outer":harness.split_note(test)},
            "cold_days_interval":None,"embargo_dropped":embargo,"skipped":skipped,"outcome_sha":array_hash(np.concatenate((yv,yt))),
            "n_train_masks":np.isfinite(y).sum(0).tolist(),"completed_model_formulations":0,"errors":0,
@@ -176,7 +179,7 @@ def _run(args):
         name,family,count=m
         entry={"algorithm":name,"mechanism":family,"counted_as_formulation":count}
         try:
-            a=method(name,x,y,xe,valid,test,yv,yt,prereg)
+            a=evaluator(name,x,y,xe,rows,valid,test,yv,yt,prereg)
             entry.update(a,status="scored")
             if count: state["completed_model_formulations"]+=1
             d=a["outer_frozen_policy"]
@@ -199,14 +202,14 @@ def _run(args):
     atomic(args.out,state)
 
 
-def main(argv=None):
+def parse_args(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--corpus",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--events",type=Path,required=True)
     p.add_argument("--names",nargs="*")
-    run(p.parse_args(argv))
+    return p.parse_args(argv)
 
 
 if __name__=="__main__":
-    main()
+    run(parse_args())
