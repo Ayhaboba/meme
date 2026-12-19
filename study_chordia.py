@@ -101,7 +101,7 @@ def schedule(d, col, threshold):
     return slots,{'raw_signal_seconds':raw,'scheduled':len(slots),'unmatched_slots':no_alt}
 
 
-def ledger(trades, capture=False, finite=True, *, allow_unresolved=False):
+def ledger(trades, capture=False, finite=True, *, allow_unresolved=False, capture_fates=False):
     """One position maximum on funded paths; no observed exit means still open.
 
     Independent opportunity sums and the explicit legacy diagnostic are not
@@ -110,16 +110,20 @@ def ledger(trades, capture=False, finite=True, *, allow_unresolved=False):
     cash=START; known_net=unknown=attempts=priced=no_entry=blocked=unresolved_blocked=0
     points=[]; peak=START; max_dd=0.
     first_unknown_decision_second=None
+    fates=[] if capture_fates else None
     for t,status,pnl in trades:
         if status not in ('no_entry','priced','unknown_exit'):
             raise ValueError(f'unknown execution status: {status}')
         if finite and unknown and not allow_unresolved:
             unresolved_blocked+=1
+            if capture_fates: fates.append((t, 'blocked_unresolved'))
             continue
         if finite and cash+1e-10<STAKE:
             blocked+=1
+            if capture_fates: fates.append((t, 'blocked_budget'))
             continue
         attempts+=1
+        if capture_fates: fates.append((t, status))
         if status=='no_entry':
             no_entry+=1
             continue
@@ -136,10 +140,12 @@ def ledger(trades, capture=False, finite=True, *, allow_unresolved=False):
         max_dd=max(max_dd,1.-cash/peak)
         if capture:
             points.append((t+TAIL,known_net,cash))  # log after the entire quote window
-    return dict(attempts=attempts,priced=priced,unknown=unknown,no_entry=no_entry,cash_blocked=blocked,
+    result=dict(attempts=attempts,priced=priced,unknown=unknown,no_entry=no_entry,cash_blocked=blocked,
         unresolved_blocked=unresolved_blocked,first_unknown_decision_second=first_unknown_decision_second,
         known_pnl_usd=known_net,unknown_locked_usd=STAKE*unknown,stress_pnl_usd=cash-START,
         stress_cash_usd=cash,stress_drawdown=max_dd,series=points)
+    if capture_fates: result['slot_fates']=fates
+    return result
 
 
 def stress_value(status, pnl):
