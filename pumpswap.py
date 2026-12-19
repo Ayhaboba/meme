@@ -31,8 +31,8 @@ def address(raw):
     return '1' * (len(raw) - len(raw.lstrip(b'\0'))) + out
 
 
-def events(logs, now):
-    # Discard data from rolled-back inner instructions, even in a successful tx.
+def event_data(logs):
+    """Decode stable PumpSwap event prefix from committed program log frames."""
     stack, committed = [], []
     for line in logs:
         f = line.split()
@@ -52,17 +52,20 @@ def events(logs, now):
             continue
         try:
             raw = base64.b64decode(line[14:], validate=True)
-            if len(raw) < 312 or raw[:8] not in (BUY, SELL): continue
-            ts, base = struct.unpack_from('<qQ', raw, 8)
-            quote, = struct.unpack_from('<Q', raw, 64)
-            if abs(now - ts) > 15 or not base or not quote: continue
-            # Both event structures share timestamp + 13 u64 then pool/user.
-            pool = address(raw[120:152])
-            stack[-1][1].append((pool, raw[:8] == BUY, base, quote))
-        except (ValueError, struct.error):
+        except ValueError:
             continue
+        if len(raw) >= 312 and raw[:8] in (BUY, SELL): stack[-1][1].append(raw)
     return committed  # unclosed top-level frames deliberately not committed
 
+
+def events(logs, now):
+    rows = []
+    for raw in event_data(logs):
+        ts, base = struct.unpack_from('<qQ', raw, 8)
+        quote, = struct.unpack_from('<Q', raw, 64)
+        if abs(now - ts) <= 15 and base and quote:
+            rows.append((address(raw[120:152]), raw[:8] == BUY, base, quote))
+    return rows
 
 def http_endpoint(ws):
     if os.environ.get('SOLANA_HTTP'): return os.environ['SOLANA_HTTP']
