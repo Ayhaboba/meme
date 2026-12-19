@@ -2,8 +2,8 @@
 from threading import Lock
 from math import isfinite
 lock=Lock()
-limits=dict(profile=(20,100),threshold=(0,100),fill=(0,100),percent=(2.5,5),losses=(1,12),dd=(3,50),delay=(1,6),hold=(0,15))
-state=dict(profile=20,threshold=10,fill=50,percent=5,losses=3,dd=10,delay=2,hold=0,paused=False)
+limits=dict(profile=(20,100),threshold=(0,100),fill=(0,100),percent=(2.5,5),losses=(1,12),dd=(3,50),delay=(1,6),hold=(0,60))
+state=dict(profile=20,threshold=10,fill=50,percent=5,losses=3,dd=10,delay=2,hold=60,paused=False)
 def configure(changes):
     if not isinstance(changes,dict):raise ValueError()
     for key,v in changes.items():
