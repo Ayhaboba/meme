@@ -6,7 +6,7 @@ py=python3
 need=('numpy>=1.26,<3' 'websockets>=14,<17')
 probe="import numpy, websockets.asyncio.client"
 case "${1:-}" in
-  --study) need+=('duckdb>=1.2'); probe+="; import duckdb";;
+  --study|--train) need+=('duckdb>=1.2'); probe+="; import duckdb";;
 esac
 if ! python3 -c "$probe" 2>/dev/null; then
     py=.venv/bin/python
@@ -23,7 +23,7 @@ case "${1:-}" in
     ;;
   --tests) exec "$py" -B -m unittest -v test_agent;;
   --train)
-    if [[ ! -f data/july.csv.gz ]]; then echo 'Нужен data/july.csv.gz из полного архива Cented-Oracle.'; exit 1; fi
+    if [[ ! -f data/july.csv.gz ]]; then "$py" bootstrap.py; fi
     "$py" oracle.py july
     "$py" model.py
     "$py" decisions.py
