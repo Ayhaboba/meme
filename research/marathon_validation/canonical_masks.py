@@ -30,7 +30,7 @@ def verify(corpus,manifest,stage):
     errors=[]
     check={}
     for bank in "ABCDEF":
-        name=f"rules-{bank}.json"
+        name="rules-F-v2.json" if bank=="F" else f"rules-{bank}.json"
         p=stage/name
         if not p.exists():
             continue
