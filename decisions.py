@@ -108,9 +108,9 @@ def exit_samples(d,first):
     mask=np.column_stack([valid,valid,valid,np.ones(len(ids))*3]).astype('f')
     return data,y,mask
 
-def select(p,X,prior,cap,limit):
+def select(p,X,prior,cap,limit,sizes=Q):
     # Oracle entry and size probabilities, expected dollar result and downside.
-    q=np.tile(np.float32(Q),len(H))
+    q=np.tile(np.float32(sizes),len(H))
     permitted=q<=np.minimum(cap,np.exp(X[:,-4])*SOL*.001)[:,None]
     permitted[:,limit*len(Q):]=False
     score=(p[:,:K]-.05*p[:,2*K:3*K])*q

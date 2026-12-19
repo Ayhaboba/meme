@@ -75,11 +75,14 @@ def validate_mint(value):
 
 
 from agent import Agent,Networks
+from controls import apply,configure
 from calibration import Shadow
 
 class Monitor:
     def __init__(self,target=None,limit=None):
-        self.a=Agent(Networks(),limit)
+        self.agents={20:Agent(Networks(),limit),100:Agent(Networks(ROOT/'usd100'),limit,scale=5)}
+        self.a=self.agents[20]
+        self.shadows={k:Shadow() for k in self.agents}
         self.target=target
         self.bars=deque(maxlen=20000)
         self.lags=deque(maxlen=5000)
@@ -91,11 +94,19 @@ class Monitor:
 
     def advance(self,t,bucket):
         start=time.perf_counter()
-        self.a.live(t,bucket)
+        c=configure({})
+        for a in self.agents.values():
+            apply(a,c)
+            a.live(t,bucket)
+        self.a=self.agents[c['profile']]
+        self.shadow=self.shadows[c['profile']]
         self.speeds.append(1000*(time.perf_counter()-start))
-        self.shadow.observe(t,bucket)
+        for key,a in self.agents.items():
+            sh=self.shadows[key]
+            sh.observe(t,bucket)
+            if a.last and a.last['t']==t:sh.forecast(t,a.last['mint'],a.last['fill'])
         f=self.a.last
-        if f and f['t']==t:self.shadow.forecast(t,f['mint'],f['fill'])
+
         for m,rows in bucket.items():
             self.count+=len(rows)
             self.last=t
@@ -103,7 +114,7 @@ class Monitor:
         focus=self.target or (self.a.p or {}).get('mint') or (self.a.book[-1]['mint'] if self.a.book else (f or {}).get('mint'))
         def median(v):return sorted(v)[len(v)//2] if v else None
         global snapshot
-        data=dict(status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
+        data=dict(config=c,status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
             prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report())
         snapshot=json.dumps(data,allow_nan=False).encode()
@@ -163,8 +174,8 @@ async def run(target=None,limit=None,record=False):
                         if target is None or mint==target:bucket[mint].append(tick)
         except Exception as exc:
             mon.status='Переподключение'
-            mon.a.windows.clear()
-            mon.shadow.wait.clear()
+            for a in mon.agents.values():a.windows.clear()
+            for sh in mon.shadows.values():sh.wait.clear()
             bucket.clear()
             print(type(exc).__name__,flush=True)
             for _ in range(backoff):

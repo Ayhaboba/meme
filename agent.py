@@ -8,19 +8,26 @@ from model import predict,K
 from neural import buy,sell
 
 class Networks:
-    def __init__(self):
-        self.multi,self.entry,self.exit=[dict(np.load(ROOT/(name+'.npz'),allow_pickle=False))
+    def __init__(self,folder=ROOT):
+        self.multi,self.entry,self.exit=[dict(np.load(folder/(name+'.npz'),allow_pickle=False))
                                          for name in ('multi','entry','exit')]
     def forecast(self,X):
         return predict(self.multi,X),forward(self.entry,X)
 
 class Agent:
-    def __init__(self,nets,limit=None,delay=2,threshold=.10):
+    def __init__(self,nets,limit=None,delay=2,threshold=.10,scale=1):
         self.nets=nets
         self.limit=limit
         self.delay=delay
         self.threshold=threshold
-        self.cash=self.peak=20.
+        self.start=20.*scale
+        self.sizes=[q*scale for q in Q]
+        self.cash=self.peak=self.start
+        self.min_fill=.5
+        self.percent=5
+        self.drawdown=10
+        self.stop_after=3
+        self.paused=False
         self.losses=0
         self.dd=0.
         self.p=None
@@ -70,7 +77,7 @@ class Agent:
                 if price:
                     p.update(quote=price,last=t,feat=X[keys.index(p['mint'])].copy())
                 age=t-p['buy']
-                remaining=self.limit-age if self.limit else 15
+                remaining=p['limit']-age if p['limit'] else 15
                 if remaining<=0:
                     self.close(t,0.,'UNKNOWN')
                     return
@@ -80,34 +87,38 @@ class Agent:
                 self.note=decision['action']
                 if self.note=='SELL':
                     p['exit_due']=t+1
-                    p['deadline']=min(t+4,p['buy']+self.limit) if self.limit else t+4
+                    p['deadline']=min(t+4,p['buy']+p['limit']) if p['limit'] else t+4
                     self.events.append([t,'EXIT_REQUEST',p['mint'],age+1])
                 else:
                     self.events.append([t,'HOLD',p['mint'],age])
         if not keys or not allow or self.p: return
-        cap=min(self.cash*.05,self.cash-.90*self.peak,1.)
-        if self.losses>=3 or cap<.5:
+        cap=min(self.cash*self.percent/100,self.cash-(1-self.drawdown/100)*self.peak,self.sizes[-1])
+        if self.losses>=self.stop_after or cap<self.sizes[0]:
             self.note='STOP'
             return
+        if self.paused:
+            self.note='PAUSE'
+            return
         if pred is None:pred,prior=self.nets.forecast(X)
-        a,s=select(pred,X,prior,cap,min(15,self.limit or 15))
+        args=(pred,X,prior,cap,min(15,self.limit or 15))
+        a,s=select(*args) if self.start==20 else select(*args,sizes=self.sizes)
         self.n+=len(keys)
-        eligible=(prior[:,0]>=self.threshold)&(pred[:,3*K+1]>=.50)
+        eligible=(prior[:,0]>=self.threshold)&(pred[:,3*K+1]>=self.min_fill)
         j=int(np.argmax(np.where(eligible,s,-np.inf))) if eligible.any() else int(s.argmax())
         h,q=divmod(int(a[j]),3)
         f=pred[j]
         grid=np.stack((f[:K],f[K:2*K],f[2*K:3*K]),axis=1)
         self.last=dict(t=t,mint=keys[j],entry=float(prior[j,0]),fill=float(f[3*K+1]),
-            horizon=H[h],size=Q[q],rank=float(s[j]) if np.isfinite(s[j]) else None,
+            horizon=H[h],size=self.sizes[q],rank=float(s[j]) if np.isfinite(s[j]) else None,
             grid=np.rint(grid*10000).astype(int).tolist())
         if not eligible[j] or not s[j]>0:
             self.note='WAIT'
             return
-        rec=dict(signal=t,mint=keys[j],initial=H[h],size=Q[q],kind='SIGNAL',buy=None,
+        rec=dict(signal=t,mint=keys[j],initial=H[h],size=self.sizes[q],kind='SIGNAL',buy=None,
             end=None,pnl=None,reviews=[],forecast=self.last)
         self.book.append(rec)
-        self.p=dict(mint=keys[j],size=Q[q],due=t+self.delay,rec=rec)
-        self.events.append([t,'SIGNAL',keys[j],Q[q]])
+        self.p=dict(mint=keys[j],size=self.sizes[q],due=t+self.delay,rec=rec,limit=self.limit)
+        self.events.append([t,'SIGNAL',keys[j],self.sizes[q]])
         self.note='SIGNAL'
 
     def live(self,t,bucket):
@@ -128,6 +139,6 @@ class Agent:
         completed=[o for o in self.book if o['kind'] in ('SELL','UNKNOWN')]
         return dict(evaluated=self.n,signals=len(self.book),filled=len(completed),
                     missing=sum(o['kind']=='UNKNOWN' for o in completed),
-                    wins=sum(o['pnl']>0 for o in completed),dd=self.dd,net=self.cash-20,
+                    wins=sum(o['pnl']>0 for o in completed),dd=self.dd,net=self.cash-self.start,
                     changed=sum(o['reviews'][-1]['age']+1!=o['initial'] for o in completed if o['reviews']),
                     above15=sum(o['end']-o['buy']>15 for o in completed),open_order=self.p is not None)

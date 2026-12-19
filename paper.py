@@ -3,6 +3,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import argparse,asyncio,gzip,threading,webbrowser,json
 import feed
+from controls import configure
 from oracle import ROOT
 
 def main():
@@ -18,6 +19,7 @@ def main():
     if args.mint is not None:
         args.mint=feed.validate_mint(args.mint or input('Mint Solana: '))
     if not args.live and (args.mint or args.record or args.max_hold):parser.error('Требуется --live')
+    configure(dict(hold=args.max_hold or 0))
     if args.live:
         threading.Thread(target=asyncio.run,args=(feed.run(args.mint,args.max_hold,args.record),),daemon=True).start()
     root=ROOT/'reports'
@@ -25,6 +27,18 @@ def main():
     summary=(root/'results.json').read_bytes()
     html=(ROOT/'web/desk.html').read_bytes()
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path!='/settings' or not args.live:return self.send_error(404)
+            if self.headers.get('Origin')!=f'http://127.0.0.1:{self.server.server_port}' or self.headers.get_content_type()!='application/json':return self.send_error(403)
+            try:
+                n=int(self.headers.get('Content-Length',0))
+                if not 0<n<=2048:raise ValueError()
+                payload=json.dumps(configure(json.loads(self.rfile.read(n)))).encode()
+            except (ValueError,OverflowError):return self.send_error(400)
+            self.send_response(200)
+            self.send_header('Content-Type','application/json')
+            self.end_headers()
+            self.wfile.write(payload)
         def do_GET(self):
             if self.path=='/':content=html
             elif self.path=='/examples':content=examples
