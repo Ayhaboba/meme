@@ -24,7 +24,7 @@ case "${1:-}" in
   --diagnose) shift; exec "$py" -B diagnose_feed.py "$@";;
   --train100) exec "$py" -B retrain100.py;;
   --compare) exec "$py" -B compare.py;;
-  --tests) exec "$py" -B -m unittest -v test_agent;;
+  --tests) exec "$py" -B -m unittest discover -v;;
   --train)
     if [[ ! -f data/july.csv.gz ]]; then "$py" bootstrap.py; fi
     "$py" oracle.py july

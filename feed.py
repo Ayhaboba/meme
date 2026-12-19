@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import struct
 import time
+import pumpswap
 
 PROGRAM='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
 TAG=bytes([189,219,127,211,78,230,97,238])
@@ -95,9 +96,12 @@ class Monitor:
         self.count=0
         self.last=0
         self.diagnostics=dict(notifications=0, pump_events=0, target_events=0, last_notification=None, last_error=None)
+        self.diagnostics.update(amm_events=0, amm_buy=0, amm_sell=0, amm_pending_pools=0,
+            amm_lookup_errors=0, amm_unverified_dropped=0, amm_other_pools=0, amm_lookup_status=None, amm_other_pool_trades=0, amm_pool=None)
+        self.amm=None
         self.logpath=None
         if target:
-            folder=ROOT/'data'/'sessions'
+            folder=Path(os.environ.get('CENTED_SESSION_DIR',ROOT/'data'/'sessions'))
             folder.mkdir(parents=True,exist_ok=True)
             self.logpath=folder/(str(time.time_ns())+'_'+target+'.jsonl')
             weights={}
@@ -116,9 +120,16 @@ class Monitor:
 
     def advance(self,t,bucket):
         start=time.perf_counter()
+        if self.amm:
+            self.amm.poll()
+            if self.amm.count and not self.diagnostics.get('amm_announced'):
+                self.diagnostics['amm_announced']=True
+                print('Первый проверенный обмен PumpSwap:',self.target,'· только наблюдение',flush=True)
+        amm_mode=bool(self.amm and self.amm.count)
         c=configure({})
         for a in self.agents.values():
             apply(a,c)
+            if amm_mode: a.paused=True  # finish pre-existing curve positions by curve rules only
             a.live(t,bucket)
         self.a=self.agents[c['profile']]
         self.shadow=self.shadows[c['profile']]
@@ -158,7 +169,10 @@ class Monitor:
         global snapshot
         data=dict(config=c,status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
-            prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
+            market_source='Pump.fun',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
+        if amm_mode:
+            data.update(market_source='PumpSwap',points=self.amm.points(),trades=self.amm.count,
+                        last=self.amm.last,note='Наблюдение: модель только для кривой',prediction=None)
         snapshot=json.dumps(data,allow_nan=False).encode()
         if self.a.events:print(t,self.a.events,flush=True)
 
@@ -167,6 +181,7 @@ async def run(target=None,limit=None,record=False):
     import csv
     mon=Monitor(target,limit)
     endpoint=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
+    if target: mon.amm=pumpswap.Market(target,endpoint,mon.diagnostics)
     subscription=dict(jsonrpc='2.0',id=1,method='logsSubscribe',
                       params=[{'mentions':[target or PROGRAM]},{'commitment':'confirmed'}])
     print('Подписка Solana:', 'mint '+target if target else 'Pump.fun', '· подтверждение confirmed',flush=True)
@@ -198,7 +213,7 @@ async def run(target=None,limit=None,record=False):
                 if 'result' not in reply: raise RuntimeError('Подписка отклонена')
                 advance()
                 mon.status='На связи'
-                print('Подписка подтверждена. Ожидание обменов Pump.fun.',flush=True)
+                print('Подписка подтверждена. Ожидание обменов '+('Pump.fun или PumpSwap (SOL).' if target else 'Pump.fun.'),flush=True)
                 backoff=2
                 while True:
                     try:
@@ -219,6 +234,13 @@ async def run(target=None,limit=None,record=False):
                     seen.add(sig)
                     recent.append(sig)
                     if len(recent)>50000:seen.remove(recent.popleft())
+                    if mon.amm:
+                        context=message['params']['result'].get('context',{})
+                        slot=context.get('slot')
+                        if isinstance(slot,int) and slot>=0:
+                            for event in pumpswap.events(data.get('logs') or [],received):
+                                mon.diagnostics['amm_events']+=1
+                                mon.amm.push(event,received,slot)
                     for mint,tick in trades(data['logs'],second,received,mon.lags):
                         mon.diagnostics['pump_events']+=1
                         if target is None or mint==target:

@@ -4,6 +4,7 @@ from collections import Counter
 from base64 import b64decode
 from websockets.asyncio.client import connect
 from feed import validate_mint,PROGRAM,TAG
+import pumpswap
 
 async def diagnose(mint):
     url=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
@@ -39,7 +40,10 @@ async def diagnose(mint):
     for key,n in programs.most_common(15):print(key,n)
     print('События (программа, discriminator, количество):')
     for (program,tag),n in tags.most_common(20):print(program,tag,n)
-    print('Ожидаемая программа Pump.fun:',PROGRAM,'событие',TAG.hex())
+    print('Кривая Pump.fun:',PROGRAM,'событие',TAG.hex())
+    print('PumpSwap:',pumpswap.PROGRAM,'BuyEvent',tags[pumpswap.PROGRAM,pumpswap.BUY.hex()],
+          'SellEvent',tags[pumpswap.PROGRAM,pumpswap.SELL.hex()])
+    print('Счётчики типов событий не доказывают принадлежность mint. В --live пара проверяется по HTTP RPC.')
 
 if __name__=='__main__':
     try:asyncio.run(diagnose(validate_mint(sys.argv[1])))
