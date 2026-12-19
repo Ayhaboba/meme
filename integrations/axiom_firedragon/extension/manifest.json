@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Meme Journal for Axiom (local)",
+  "version": "0.1.2",
+  "description": "Local model signals and manual trade journal. No orders.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "meme-axiom-local@research.invalid",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {"required": ["none"]}
+    }
+  },
+  "host_permissions": ["https://axiom.trade/*", "http://127.0.0.1/*"],
+  "background": {"scripts": ["common.js", "background.js"]},
+  "action": {"default_popup": "popup.html", "default_title":"Meme Journal — локально"},
+  "content_scripts": [
+    {"matches": ["https://axiom.trade/*"], "js": ["common.js", "content.js"], "run_at": "document_idle"}
+  ]
+}
