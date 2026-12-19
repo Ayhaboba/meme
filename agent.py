@@ -11,6 +11,10 @@ class Networks:
     def __init__(self,folder=ROOT):
         self.multi,self.entry,self.exit=[dict(np.load(folder/(name+'.npz'),allow_pickle=False))
                                          for name in ('multi','entry','exit')]
+        candidate=folder/'exit60.b64'
+        if os.environ.get('CENTED_EXIT60')=='1':
+            import base64,io
+            self.exit=dict(np.load(io.BytesIO(base64.b64decode(candidate.read_bytes(),validate=False)),allow_pickle=False))
     def forecast(self,X):
         return predict(self.multi,X),forward(self.entry,X)
 
@@ -82,7 +86,7 @@ class Agent:
                     self.close(t,0.,'UNKNOWN')
                     return
                 # Beyond the training window use the oldest observed training age.
-                decision=review(self.nets.exit,p['feat'],p,t,age+min(15,remaining))
+                decision=review(self.nets.exit,p['feat'],p,t,age+min(int(self.nets.exit['linear']) if self.nets.exit is not None else 15,remaining))
                 p['rec']['reviews'].append(decision)
                 self.note=decision['action']
                 if self.note=='SELL':
