@@ -1,0 +1,40 @@
+# Independent validation of archive experiment marathon
+
+**Decision: archive screening only, no promotion.** The same already examined late October 15, 2026 UTC afternoon cannot answer whether any candidate has a forward economic advantage after costs. Different model/rule jobs on the same few hours are not independent replications. Locked principal is not a realized loss. An untraded account returning $20 does not beat a random strategy.
+
+## Frozen negative controls
+
+The validation script was locally committed before outputs (`6ad7b9c`, protocol SHA-256 `f92ad23f9cef8a9973abc3f219a4c84a2df1eadec1bf546df24c494f7af08dac`). Uses the fixed July-augmented archive dataset SHA-256 `17952e1601decdc43aa4a7c1718471f2ad2bcf17bc2ce4f41b96ed277dc6be2e`: 15,962 July train, 6,310 earlier October validation, 3,335 late October, just one test UTC date. The last two periods are disjoint by time, but share the same date and market conditions. No August 17 input.
+
+1. **Forecast leakage check:** changing or delaying actual priced outcomes on the 3,335 late October opportunities leaves existing frozen ridge forecasts identical. This is a mutation test of prediction-input isolation, not evidence that the whole archive opportunity builder was fully causal. The corpus discovers its opportunity using the closing archive second, even when model input removes that second.
+2. **Matching key check:** using the latest *strictly earlier occupied bin* for reserve-based depth changes **1,154 of 3,335** match strata (34.6%); 517 rows have no strictly earlier occupied-depth proof. Do not mix matching based on the closing decision bucket with a strict prior-bin signal. Modeling a bucket close as genuinely available is also unverified in an archive. At the locked augmented ridge gate and for WAIT there are zero signals, hence not even a nonempty random comparison.
+3. **Costs and missingness:** eight focused regressions include no-fill costs, ambiguous chronological ties, `UNKNOWN` locked cash, and a one-time adverse-cost adjustment. E.g. an unknown $0.75 purchase with $0.01 entry expense leaves $19.24 cash, $0.75 locked and $0 priced P&L; a subsequent signal is blocked. A saturated matched stratum has no alternatives. A reported 100 or 1,000 draws is not evidence if the same path is forced.
+4. **Outcome leakage demonstration (deliberately invalid):** choosing rows already known in hindsight to have positive priced net produces 819 signals, 524 executed/closed archival simulations and $185.61 free from $20. This diagnoses why outcome-based eligibility or excluding rows with failed/unknown exits is dangerous; do not treat it as a policy, upper confidence bound, or achievable return.
+5. **Multiple comparisons demonstration (also not a strategy):** sample one signal per each of 11 predecision strata with at least 100 rows, each replay with strict single position and +2 pp priced round-trip stress. The independent random reference has 2,000 paths with median free $19.25 and 95th percentile $20.8081. Across 8,000 new randomized paths, 4.925% individually exceeded that threshold, but **the retrospective winner in 40/40 banks of 200** exceeded it. The median of these 40 maxima was $22.7808 (max $24.5864). This simulates researcher choice; none of these are new hypotheses, models or p-values. The lesson from [White's Reality Check](https://doi.org/10.1111/1468-0262.00152) and [Romano–Wolf](https://doi.org/10.1198/016214504000000539) is to evaluate the search as a family and preserve dependence. This demonstration is **not** either paper's inferential procedure; there aren't independent dates here to justify it.
+
+## Cross-worker staged verification
+
+The independent accounting audit checked replays for signal / attempt / buy / priced exit funnels, $0.75 lock, same account cash identity including known non-close costs, and separately noted absent/partial matched alternatives. At the first frozen aggregate snapshot it examined 1,858 ledgers across rules banks A–D, structure v1 and the 29-formulation+constant model bank without an arithmetic defect; many rule comparisons had one or more saturated strata. Structure v1 explicitly rejected 55 of 100 configurations for absent required support in that staged snapshot; do not count them as completed. All 30 model/control records' **frozen** policies shown then had no signals; hypothetical shadow runs are not policies. A clean accounting identity is not evidence of correct timing or economic advantage.
+
+## Are there independently sourced windows we can use now?
+
+| Source | Physically verified | Reuse decision |
+| --- | --- | --- |
+| [Slinky21 Aug 23 archive](https://huggingface.co/datasets/Slinky21/Pumpfun_v2_dataset/tree/5e7101aa39db6d16b6f05335d1ec9e0be8d03bc4/p01_2026-08_to_2026-11/2026-08_d13-24) | Exact Aug 23 trade/txmeta files from the existing BR‑01 instructions downloaded; both recorded SHA-256 values match. The existing replay reproduced tracked `reports/br01.json` byte for byte: 108,077 trades, 113,782 txmeta rows, 38 block minutes, 21,769 archived receipts >2 s, 989 mints lack the legacy native quote witness. | Engineering/label consistency only. The sample was already examined and no local bot clock/fill is proven; at roughly 38 minutes no independent day-block precision. |
+| [LaunchTape Oct 13](https://huggingface.co/datasets/launchtape/solana-launch-tape/tree/791aeee832cb9a10f55361f10972b33272c857f8) | Exact curvetape gzip downloaded and pinned digest verified; reproduced 456,540 trades, 53,635 explicit other-currency records, 58 duplicate keys, 121.307 s stated gap and 71,219 multi-transaction mint/slots without cross-transaction order. The pinned catalog has one raw curvetape and a second format of that same tape. | Independent provider/date relative to late October 15, but already QA-viewed and it does not prove complete feed, bot clock or compatible causal execution. Keep engineering-only. Oct 10 pregrad is tracker data, Oct 10 gradtrades is a different regime/venue; neither is an immediately equivalent SOL-curve execution dataset. |
+| Aug 17 reserved | Did not download, read, inspect or run. | Keep sealed; no change to gate. |
+
+No independent execution-compatible directional replication was admitted. To move beyond screening, freeze a small set of policies on development only, collect multiple fresh dates with quote identity, receive/decode/proof/handoff, reconciled gaps and minimum matched support, then run a preregistered day-block analysis. Do not re-optimize on the replication set or label a reference win as profitable.
+
+## Reproduce
+
+```bash
+PYTHONPATH=. OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 -B -m research.marathon_validation.audit \
+  --corpus /path/to/sequence-jul-oct-plus-early-v1.jsonl \
+  --manifest /path/to/sequence-jul-oct-plus-early-v1.manifest.json
+python3 -B -m unittest -v research.marathon_validation.test_audit
+python3 -B -m research.marathon_validation.aggregate_checks /path/to/staged-worker-aggregate.json
+# Source QA used the pinned download and command from reports/BR01.md.
+```
+
+No raw or derived tape, weights, trade-level outcomes, private records, promotional position or real orders are bundled.
