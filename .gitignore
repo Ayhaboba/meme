@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+.env*
+*.cache.npz
+*.db*
+*.tmp
+data/
+signals.csv.gz
+capture_*
+*.log
