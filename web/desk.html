@@ -125,7 +125,7 @@ main.risk-open > :not(#risk-pane){display:none!important}
 .risk-signal h3{margin:3px 0 9px;font-size:15px}.risk-signal strong{font-size:16px;display:block;overflow-wrap:anywhere;margin-top:8px}
 .risk-signals{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .risk-activity{padding:15px;display:grid;gap:8px}
-.risk-activity h2{margin:0}.risk-volume{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;min-height:110px;padding:8px 0 0}
+.risk-activity h2{margin:0}.risk-warning{padding:10px 12px;border:1px solid #735b32;border-radius:10px;background:#302819;color:#f1d5a1;font-size:12px;line-height:1.55}.risk-volume{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;min-height:110px;padding:8px 0 0}
 .risk-bin{display:grid;grid-template-rows:1fr auto;gap:6px;justify-items:center;min-width:0;color:#aab8ad;font-size:10px}.risk-bars{height:80px;width:100%;display:flex;align-items:end;justify-content:center;gap:3px;background:#ffffff06;border-bottom:1px solid #ffffff20}.risk-bars i{display:block;width:26%;background:#76d6ad}.risk-bars i+i{background:#f08d9c}
 #launch-scan{padding:clamp(12px,2.4vw,25px)}
 #risk-detail{display:grid;gap:14px}
@@ -188,6 +188,7 @@ main.risk-open > :not(#risk-pane){display:none!important}
  <section class="panel risk-activity" id="risk20-pane" aria-labelledby="risk20-title">
   <h2 id="risk20-title">Прогноз по первой минуте</h2>
   <p id="risk20-context"></p>
+  <div id="risk20-evidence" class="risk-warning" hidden></div>
   <div id="risk20-predictions" class="risk-signals"></div>
   <details id="risk20-details"><summary>Что проверено на истории</summary><p id="risk20-metrics"></p><p id="risk20-data"></p></details>
  </section>
@@ -612,6 +613,21 @@ function renderRisk20(){
  const ex=live?null:pilot?.pumpdata?.archive_example?.activity;
  const test=activity?.splits?.test, gsplit=growth?.splits||{}, gtotal=['train','validation','test'].map(s=>rnum(gsplit[s]?.n)).join(' / ');
  const pc=x=>Number.isFinite(x)?rnum(100*x,2)+'%':'—';
+ const evidence=activity?.evidence, evidenceBox=$('risk20-evidence');
+ evidenceBox.hidden=!evidence;
+ if(evidence){
+  const flags=[
+   evidence.use_status==='pilot_only'?'Только пилот':'Нужна внешняя проверка',
+   evidence.confidence_status==='low_confidence'?'низкая уверенность':null,
+   evidence.calibration_status==='weak'?'слабая калибровка':null,
+  ].filter(Boolean);
+  evidenceBox.replaceChildren(rtext('strong',flags.join(' · ')),
+   document.createTextNode(' — '+rnum(evidence.test_days)+' UTC-день теста; '
+    +rnum(evidence.test_positives)+' положительных в тесте; '+rnum(evidence.calibration_positives)
+    +' в калибровке. '+(evidence.day_block_ci===null?'Дневной доверительный интервал не оценён. ':'' )
+    +(evidence.ranking_allowed===false?'Не участвует в живом ранжировании.':'')));
+ }
+
  $('risk20-context').textContent=live
   ? 'Для текущего токена числа не выдаются: архив использует время блока и не подтверждает полноту и порядок живых признаков.'
   : 'Исследовательский прогноз на одном отложенном запуске PumpData, не для токена из графика выше. Цель — обмен в архиве около 20-й минуты, не ликвидность и не сигнал BUY.';
@@ -630,7 +646,13 @@ function renderRisk20(){
  const m=activity?.metrics;
  $('risk20-metrics').textContent=m
    ? 'Поздний отрезок того же дня: '+rnum(test?.n)+' окон, '+rnum(test?.pos)+' с обменом. AP (выше лучше): логит '+rnum(m.full_logistic?.ap,3)
-     +', LightGBM '+rnum(m.lightgbm?.ap,3)+', базовая доля '+rnum(m.prevalence?.ap,3)+'. Это исследование, не проверка на новых днях.'
+     +', LightGBM '+rnum(m.lightgbm?.ap,3)+', базовая доля '+rnum(m.prevalence?.ap,3)
+     +'. ROC AUC: '+rnum(m.full_logistic?.auc,3)+' / '+rnum(m.lightgbm?.auc,3)
+     +'; Brier после калибровки (меньше лучше): '+rnum(m.full_logistic?.brier_calibrated_validation,4)
+     +' / '+rnum(m.lightgbm?.brier_calibrated_validation,4)
+     +'. Точность и полнота верхних 10%: логит '+pc(m.full_logistic?.top10?.precision)+' / '+pc(m.full_logistic?.top10?.recall)
+     +', LightGBM '+pc(m.lightgbm?.top10?.precision)+' / '+pc(m.lightgbm?.top10?.recall)
+     +'. Отсечка фиксированная, не оптимизированная. Это исследование, не проверка на новых днях.'
    :'Архивные результаты не загружены.';
  const secondary=pilot?.launchtape?.heads?.activity?.splits;
  $('risk20-data').textContent=secondary?'В независимом LaunchTape не хватило положительных меток для обучения: '+['train','validation','test'].map(s=>rnum(secondary[s]?.pos)).join(' / ')+'. Пропуски не приравнены к смерти.':'';

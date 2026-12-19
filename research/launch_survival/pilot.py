@@ -132,30 +132,47 @@ def dataset(path):
         else:
             by_mint[mint].append(tuple(rest))
     del trades
-    result, drop = [], Counter()
+    result, drop, purge = [], Counter(), defaultdict(Counter)
     for mint, (t, sig, nat) in sorted(creates.items(), key=lambda p:p[1][0]):
         name = split_for(t)
+        audit_split = None
         if name is None:
-            drop['purged_boundary'] += 1; continue
+            drop['purged_boundary'] += 1
+            audit_split=next((key for key,lo,hi in zip(SPLITS,BOUNDS,BOUNDS[1:]) if lo<=t<hi),'outside')
+            purge[audit_split]['excluded_launches']+=1
+            if audit_split=='outside' or t+C>BOUNDS[-1]:
+                purge[audit_split]['outside_full_source']+=1
+                continue
+        def rejected(reason):
+            if audit_split is not None:
+                purge[audit_split][reason]+=1
+            else:
+                drop[reason]+=1
         if not nat or mint in uncertain or not reasonable_id(sig):
-            drop['unproven_source_native_create'] += 1; continue
+            rejected('unproven_source_native_create'); continue
         if any(t < right and t+C > left for left, right in gaps):
-            drop['known_drop_interval'] += 1; continue
+            rejected('known_drop_interval'); continue
         if not covered(t, t+60000, occupied) or not covered(t+A, t+C, occupied):
-            drop['sparse_global_tape'] += 1; continue
+            rejected('sparse_global_tape'); continue
         if ended.get(mint, t+C) < t+C:
-            drop['competing_completion_or_migration'] += 1; continue
+            rejected('competing_completion_or_migration'); continue
         if any(t <= a < t+C for a in other[mint]):
-            drop['invalid_or_other_quote_event'] += 1; continue
+            rejected('invalid_or_other_quote_event'); continue
         rows = sorted(by_mint[mint], key=lambda r:r[:3])
         # Ambiguous chronological keys within either priced endpoint are censored.
         if len({r[:3] for r in rows if t<=r[0]<t+C}) != sum(t<=r[0]<t+C for r in rows):
-            drop['ambiguous_event_order'] += 1; continue
+            rejected('ambiguous_event_order'); continue
         act, growth, reason = targets(rows, t)
+        if audit_split is not None:
+            purge[audit_split]['observed_activity_labels']+=1
+            purge[audit_split]['observed_activity_positives']+=act
+            purge[audit_split]['conditional_growth_labels']+=int(growth is not None)
+            purge[audit_split]['conditional_growth_positives']+=growth or 0
+            continue
         if reason:
             drop['growth_'+reason] += 1
         result.append((name, t, feature_vector(rows, t), act, growth))
-    return result, dict(source_rows=seen, censorship=dict(drop), declared_gap_durations_ms=[b-a for a,b in gaps])
+    return result, dict(source_rows=seen, censorship=dict(drop), purged_boundary_audit_only={k:dict(v) for k,v in purge.items()}, declared_gap_durations_ms=[b-a for a,b in gaps])
 
 
 def evaluate(rows, learner):
@@ -166,6 +183,7 @@ def evaluate(rows, learner):
     from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score, log_loss
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
+    from . import evaluation as ev
 
     def boosted():
         if learner == 'lightgbm':
@@ -187,7 +205,9 @@ def evaluate(rows, learner):
     for key, off in (('activity',3), ('growth_conditioned_on_observed_prices',4)):
         by={s:[r for r in rows if r[0]==s and r[off] is not None] for s in SPLITS}
         split={s:dict(n=len(v),pos=sum(r[off] for r in v)) for s,v in by.items()}
-        out[key] = {'splits':split}
+        gate=ev.status([r[off] for r in by['test']],[r[1] for r in by['test']],
+                       [r[off] for r in by['validation']])
+        out[key] = {'splits':split,'evidence':gate}
         if any(min(v['pos'],v['n']-v['pos']) < P['minimum_model_fit_class'] for v in split.values()):
             out[key]['state']='insufficient_label_classes'; continue
         X = {s:np.array([r[2] for r in v],dtype=float) for s,v in by.items()}
@@ -218,11 +238,17 @@ def evaluate(rows, learner):
                 'auc':float(roc_auc_score(Y['test'],q)),
                 'brier':float(brier_score_loss(Y['test'],q)),
                 'brier_calibrated_validation':float(brier_score_loss(Y['test'],qc)),
-                'logloss_calibrated_validation':float(log_loss(Y['test'],qc))}
+                'logloss_calibrated_validation':float(log_loss(Y['test'],qc)),
+                'top10':ev.precision_recall_at_tenth(Y['test'],q),
+                'by_utc_day':ev.daily_metrics(Y['test'],q,qc,[r[1] for r in by['test']]),
+                'day_block_ci':ev.day_block_ci(Y['test'],q,qc,[r[1] for r in by['test']],seed=SEED)}
             if label in (learner,'full_logistic'):
                 demo=score(np.array([sample[2]],dtype=float))
                 predictions.setdefault(key,{})[label]=float(probability(demo)[0])
         out[key]['metrics']=metrics
+        per_model={name:m['day_block_ci'] for name,m in metrics.items()}
+        if all(v is not None for v in per_model.values()):
+            gate['day_block_ci']=per_model
     return out, predictions
 
 
@@ -231,6 +257,7 @@ def main():
     parser.add_argument('--tape')
     parser.add_argument('--pumpdata',nargs=3,metavar=('TRADE','LAUNCH','GRADUATION'))
     parser.add_argument('--out',required=True)
+    parser.add_argument('--validation-diagnostic',action='store_true')
     parser.add_argument('--learner',choices=['lightgbm','xgboost','hist_gradient_boosting'],default='lightgbm')
     args=parser.parse_args()
     if bool(args.tape)==bool(args.pumpdata):
@@ -243,8 +270,12 @@ def main():
         rows, audit=dataset(args.tape)
         digest=P['sha256']
     results, example=evaluate(rows,args.learner)
-    Path(args.out).write_text(json.dumps({'contract':'launch-survival-v1','sha256':digest,
-        'model':args.learner,'audit':audit,'heads':results,'archive_example':example},sort_keys=True,indent=2,allow_nan=False)+'\n')
+    report={'contract':'launch-survival-v1','sha256':digest,
+        'model':args.learner,'audit':audit,'heads':results,'archive_example':example}
+    if args.validation_diagnostic:
+        from .regularization import validation_diagnostic
+        report['regularization_diagnostic']=validation_diagnostic(rows)
+    Path(args.out).write_text(json.dumps(report,sort_keys=True,indent=2,allow_nan=False)+'\n')
 
 if __name__=='__main__':
     main()

@@ -65,23 +65,40 @@ def dataset(trade, launch, graduation):
                 blocked[m].append(t)
             else:
                 grouped[m][k]=row
-    result, drop = [], Counter()
+    result, drop, purge = [], Counter(), defaultdict(Counter)
     for mint,(t,_,quote) in sorted(starts.items(),key=lambda z:z[1]):
         name=split_for(t)
+        audit_split=None
         if name is None:
-            drop['purged_boundary']+=1;continue
+            drop['purged_boundary']+=1
+            audit_split=next((key for key,lo,hi in zip(p.SPLITS,BOUNDS,BOUNDS[1:]) if lo<=t<hi),'outside')
+            purge[audit_split]['excluded_launches']+=1
+            if audit_split=='outside' or t+p.C>BOUNDS[-1]:
+                purge[audit_split]['outside_full_source']+=1
+                continue
+        def rejected(reason):
+            if audit_split is not None:
+                purge[audit_split][reason]+=1
+            else:
+                drop[reason]+=1
         if quote!=WSOL or mint in conflicting:
-            drop['unproven_source_native_create']+=1;continue
+            rejected('unproven_source_native_create');continue
         if not p.covered(t,t+60000,occupied) or not p.covered(t+p.A,t+p.C,occupied):
-            drop['sparse_global_tape']+=1;continue
+            rejected('sparse_global_tape');continue
         if ended.get(mint,t+p.C)<t+p.C:
-            drop['competing_completion_or_migration']+=1;continue
+            rejected('competing_completion_or_migration');continue
         if blocked[mint]:
-            drop['invalid_or_other_quote_event']+=1;continue
+            rejected('invalid_or_other_quote_event');continue
         rows=sorted(grouped[mint].values())
         act,grow,reason=p.targets(rows,t)
+        if audit_split is not None:
+            purge[audit_split]['observed_activity_labels']+=1
+            purge[audit_split]['observed_activity_positives']+=act
+            purge[audit_split]['conditional_growth_labels']+=int(grow is not None)
+            purge[audit_split]['conditional_growth_positives']+=grow or 0
+            continue
         if reason:
             drop['growth_'+reason]+=1
         result.append((name,t,p.feature_vector(rows,t),act,grow))
     return result, {'source_rows':dict(counts,launch_index_rows=len(launch_data),launches_in_partition=len(starts)),
-              'censorship':dict(drop),'empty_global_curve_seconds': sum(x not in occupied for x in range(BOUNDS[0]//1000, BOUNDS[-1]//1000))}
+              'censorship':dict(drop),'purged_boundary_audit_only':{k:dict(v) for k,v in purge.items()},'empty_global_curve_seconds': sum(x not in occupied for x in range(BOUNDS[0]//1000, BOUNDS[-1]//1000))}
