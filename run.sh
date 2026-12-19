@@ -6,7 +6,7 @@ py=python3
 need=('numpy>=1.26,<3' 'websockets>=14,<17')
 probe="import numpy, websockets.asyncio.client"
 case "${1:-}" in
-  --study|--train) need+=('duckdb>=1.2'); probe+="; import duckdb";;
+  --study|--train|--train100) need+=('duckdb>=1.2'); probe+="; import duckdb";;
 esac
 if ! python3 -c "$probe" 2>/dev/null; then
     py=.venv/bin/python
@@ -21,6 +21,8 @@ case "${1:-}" in
     "$py" audit.py
     "$py" report.py
     ;;
+  --train100) exec "$py" -B retrain100.py;;
+  --compare) exec "$py" -B compare.py;;
   --tests) exec "$py" -B -m unittest -v test_agent;;
   --train)
     if [[ ! -f data/july.csv.gz ]]; then "$py" bootstrap.py; fi

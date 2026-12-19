@@ -87,3 +87,22 @@ class AgentTests(unittest.TestCase):
                 self.assertEqual(o['buy']-o['signal'],2)
                 self.assertTrue(o['end']>o['buy'])
                 self.assertEqual(o['reviews'][-1]['action'],'SELL')
+
+class RuntimeTests(unittest.TestCase):
+    def test_isolated_profiles(self):
+        from controls import configure,apply
+        m=Monitor()
+        try:
+            configure(dict(profile=100,hold=10,paused=True))
+            m.advance(5,bucket(5))
+            self.assertEqual(m.a.cash,100)
+            self.assertEqual(m.a.sizes,[2.5,3.75,5.])
+            self.assertEqual(m.a.note,'PAUSE')
+            self.assertEqual(m.agents[20].cash,20)
+        finally:configure(dict(profile=20,hold=0,paused=False))
+    def test_reject_invalid_settings(self):
+        from controls import configure
+        before=configure({})
+        for bad in [dict(profile=200),dict(fill=101),dict(losses=0),dict(paused=1),dict(dd=float('nan'))]:
+            with self.assertRaises(ValueError):configure(bad)
+        self.assertEqual(configure({}),before)
