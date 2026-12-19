@@ -1,0 +1,133 @@
+"""One event-time policy for live paper and historical simulations. No wallet access."""
+import os
+os.environ['OPENBLAS_NUM_THREADS']='1'
+from collections import defaultdict,deque
+from oracle import ROOT,features,np,Q,H
+from decisions import forward,review,select
+from model import predict,K
+from neural import buy,sell
+
+class Networks:
+    def __init__(self):
+        self.multi,self.entry,self.exit=[dict(np.load(ROOT/(name+'.npz'),allow_pickle=False))
+                                         for name in ('multi','entry','exit')]
+    def forecast(self,X):
+        return predict(self.multi,X),forward(self.entry,X)
+
+class Agent:
+    def __init__(self,nets,limit=None,delay=2,threshold=.10):
+        self.nets=nets
+        self.limit=limit
+        self.delay=delay
+        self.threshold=threshold
+        self.cash=self.peak=20.
+        self.losses=0
+        self.dd=0.
+        self.p=None
+        self.book=[]
+        self.windows=defaultdict(deque)
+        self.n=0
+        self.note='WAIT'
+        self.last=None
+        self.events=[]
+        self.trace=[]
+
+    def close(self,t,value,status):
+        p=self.p
+        pnl=value-p['size']
+        self.cash+=pnl
+        self.peak=max(self.peak,self.cash)
+        self.dd=max(self.dd,1-self.cash/self.peak)
+        self.losses=self.losses+1 if pnl<0 else 0
+        p['rec'].update(end=t,pnl=pnl,kind=status,balance=self.cash)
+        self.events.append([t,status,p['mint'],pnl])
+        self.p=None
+        self.note=status
+
+    def step(self,t,quotes,X=None,pred=None,prior=None,allow=True):
+        """quotes maps mint to the FIRST reserve pair. X is known at second close."""
+        self.events=[]
+        keys=list(quotes)
+        p=self.p
+        if p:
+            price=quotes.get(p['mint'])
+            if 'qty' not in p and t>=p['due']:
+                if not price or t!=p['due']:
+                    p['rec'].update(kind='CANCEL',end=t,pnl=0.)
+                    self.events.append([t,'CANCEL',p['mint'],0])
+                    self.p=None
+                    self.note='CANCEL'
+                else:
+                    p.update(qty=buy(p['size'],*price),buy=t)
+                    p['rec'].update(buy=t,kind='OPEN')
+                    self.events.append([t,'BUY',p['mint'],p['size']])
+            elif 'exit_due' in p:
+                if price and p['exit_due']<=t<=p['deadline']:
+                    self.close(t,sell(p['qty'],*price),'SELL')
+                elif t>=p['deadline']:
+                    self.close(t,0.,'UNKNOWN')
+            if self.p and 'qty' in p and 'exit_due' not in p:
+                if price:
+                    p.update(quote=price,last=t,feat=X[keys.index(p['mint'])].copy())
+                age=t-p['buy']
+                remaining=self.limit-age if self.limit else 15
+                if remaining<=0:
+                    self.close(t,0.,'UNKNOWN')
+                    return
+                # Beyond the training window use the oldest observed training age.
+                decision=review(self.nets.exit,p['feat'],p,t,age+min(15,remaining))
+                p['rec']['reviews'].append(decision)
+                self.note=decision['action']
+                if self.note=='SELL':
+                    p['exit_due']=t+1
+                    p['deadline']=min(t+4,p['buy']+self.limit) if self.limit else t+4
+                    self.events.append([t,'EXIT_REQUEST',p['mint'],age+1])
+                else:
+                    self.events.append([t,'HOLD',p['mint'],age])
+        if not keys or not allow or self.p: return
+        cap=min(self.cash*.05,self.cash-.90*self.peak,1.)
+        if self.losses>=3 or cap<.5:
+            self.note='STOP'
+            return
+        if pred is None:pred,prior=self.nets.forecast(X)
+        a,s=select(pred,X,prior,cap,min(15,self.limit or 15))
+        self.n+=len(keys)
+        eligible=(prior[:,0]>=self.threshold)&(pred[:,3*K+1]>=.50)
+        j=int(np.argmax(np.where(eligible,s,-np.inf))) if eligible.any() else int(s.argmax())
+        h,q=divmod(int(a[j]),3)
+        f=pred[j]
+        grid=np.stack((f[:K],f[K:2*K],f[2*K:3*K]),axis=1)
+        self.last=dict(t=t,mint=keys[j],entry=float(prior[j,0]),fill=float(f[3*K+1]),
+            horizon=H[h],size=Q[q],rank=float(s[j]) if np.isfinite(s[j]) else None,
+            grid=np.rint(grid*10000).astype(int).tolist())
+        if not eligible[j] or not s[j]>0:
+            self.note='WAIT'
+            return
+        rec=dict(signal=t,mint=keys[j],initial=H[h],size=Q[q],kind='SIGNAL',buy=None,
+            end=None,pnl=None,reviews=[],forecast=self.last)
+        self.book.append(rec)
+        self.p=dict(mint=keys[j],size=Q[q],due=t+self.delay,rec=rec)
+        self.events.append([t,'SIGNAL',keys[j],Q[q]])
+        self.note='SIGNAL'
+
+    def live(self,t,bucket):
+        data=[]
+        quotes={}
+        for m,ticks in bucket.items():
+            w=self.windows[m]
+            w.extend(ticks)
+            while w[0][0]<=t-60:w.popleft()
+            data.append(features(list(w),t))
+            quotes[m]=tuple(ticks[0][-2:])
+        if t%60==0:
+            for m in list(self.windows):
+                if self.windows[m][-1][0]<=t-60:del self.windows[m]
+        self.step(t,quotes,np.array(data,'f'))
+
+    def summary(self):
+        completed=[o for o in self.book if o['kind'] in ('SELL','UNKNOWN')]
+        return dict(evaluated=self.n,signals=len(self.book),filled=len(completed),
+                    missing=sum(o['kind']=='UNKNOWN' for o in completed),
+                    wins=sum(o['pnl']>0 for o in completed),dd=self.dd,net=self.cash-20,
+                    changed=sum(o['reviews'][-1]['age']+1!=o['initial'] for o in completed if o['reviews']),
+                    above15=sum(o['end']-o['buy']>15 for o in completed),open_order=self.p is not None)

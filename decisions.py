@@ -128,7 +128,7 @@ def review(net,feat,order,t,limit):
     remaining=limit-age
     if remaining<=0: raise ValueError('review after expiry')
     mark=sell(order['qty'],*order['quote'])/order['size']-1
-    state=np.r_[feat,order['size'],age,remaining,t-order['last'],np.clip(mark,-1,2)].astype('f')
+    state=np.r_[feat,order['size'],min(age,14),remaining,t-order['last'],np.clip(mark,-1,2)].astype('f')
     result=forward(net,state[None,:])[0]
     ev,win,risk=[result[i:i+remaining] for i in (0,15,30)]
     benefit=ev-.05*risk
