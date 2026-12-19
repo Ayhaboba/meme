@@ -84,7 +84,8 @@ import uuid
 
 class Monitor:
     def __init__(self,target=None,limit=None):
-        self.agents={20:Agent(Networks(),limit),100:Agent(Networks(ROOT/'usd100'),limit,scale=5)}
+        self.agents={20:Agent(Networks(),limit,paper_policy='strict_one_position'),
+                     100:Agent(Networks(ROOT/'usd100'),limit,scale=5,paper_policy='strict_one_position')}
         self.a=self.agents[20]
         self.shadows={k:Shadow() for k in self.agents}
         self.target=target

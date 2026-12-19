@@ -34,7 +34,13 @@ class Networks:
         return predict(self.multi,X),forward(self.entry,X)
 
 class Agent:
-    def __init__(self,nets,limit=None,delay=2,threshold=.10,scale=1):
+    def __init__(self,nets,limit=None,delay=2,threshold=.10,scale=1,*,paper_policy="legacy_stress"):
+        if paper_policy not in ('legacy_stress', 'strict_one_position'):
+            raise ValueError(f'unknown paper policy: {paper_policy}')
+        self.paper_policy=paper_policy
+        self.strict=paper_policy=='strict_one_position'
+        self.locked=0.
+        self.unresolved=None
         self.nets=nets
         self.limit=limit
         self.delay=delay
@@ -61,12 +67,21 @@ class Agent:
     def close(self,t,value,status,reason=None):
         p=self.p
         pnl=value-p['size']
-        self.cash+=pnl
-        self.peak=max(self.peak,self.cash)
+        if self.strict:
+            if status=='SELL':
+                self.cash+=value
+                self.locked=0.
+            else:
+                self.unresolved=p
+        else:
+            self.cash+=pnl
+        if status=='SELL' or not self.strict:
+            self.peak=max(self.peak,self.cash)
+            self.losses=self.losses+1 if pnl<0 else 0
+        # Drawdown is separately stress-valued at zero for unresolved inventory.
         self.dd=max(self.dd,1-self.cash/self.peak)
-        self.losses=self.losses+1 if pnl<0 else 0
-        # Preserve legacy accounting for decisions, limits and existing reports.
-        # An unknown exit has no priced proceeds, regardless of its stress P&L.
+        # The legacy P&L field is a stress loss for unpriced inventory.
+        # It is never a priced receipt or a realized loss in strict paper.
         p['rec'].update(end=t,pnl=pnl,kind=status,balance=self.cash,
                         exit_reason=(reason or 'not_recorded') if status=='UNKNOWN' else 'priced',
                         proceeds=value if status=='SELL' else None)
@@ -89,6 +104,9 @@ class Agent:
                     self.note='CANCEL'
                 else:
                     p.update(qty=buy(p['size'],*price),buy=t)
+                    if self.strict:
+                        self.locked=p['size']
+                        self.cash-=self.locked
                     p['rec'].update(buy=t,kind='OPEN')
                     self.events.append([t,'BUY',p['mint'],p['size']])
             elif 'exit_due' in p:
@@ -114,6 +132,9 @@ class Agent:
                     self.events.append([t,'EXIT_REQUEST',p['mint'],age+1])
                 else:
                     self.events.append([t,'HOLD',p['mint'],age])
+        if self.unresolved is not None:
+            self.note='UNKNOWN'
+            return
         if not keys or not allow or self.p: return
         cap=min(self.cash*self.percent/100,self.cash-(1-self.drawdown/100)*self.peak,self.sizes[-1])
         if self.losses>=self.stop_after or cap<self.sizes[0]:
@@ -160,8 +181,14 @@ class Agent:
 
     def summary(self):
         completed=[o for o in self.book if o['kind'] in ('SELL','UNKNOWN')]
+        execution=execution_accounting(self.book)
+        if self.strict:
+            execution.update(free_cash=self.cash, locked_cost_basis=self.locked,
+                             unresolved_cost_basis=self.locked if self.unresolved is not None else 0.,
+                             unresolved_reason=(self.unresolved['rec']['exit_reason']
+                                                if self.unresolved is not None else None))
         return dict(evaluated=self.n,signals=len(self.book),filled=len(completed),
-                    missing=sum(o['kind']=='UNKNOWN' for o in completed),execution=execution_accounting(self.book),
-                    wins=sum(o['pnl']>0 for o in completed),dd=self.dd,net=self.cash-self.start,
+                    missing=sum(o['kind']=='UNKNOWN' for o in completed),execution=execution,
+                    wins=sum(o['pnl']>0 for o in completed),dd=self.dd,net=self.cash+self.locked-self.start,
                     changed=sum(o['reviews'][-1]['age']+1!=o['initial'] for o in completed if o['reviews']),
-                    above15=sum(o['end']-o['buy']>15 for o in completed),open_order=self.p is not None)
+                    above15=sum(o['end']-o['buy']>15 for o in completed),open_order=self.p is not None or self.unresolved is not None)
