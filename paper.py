@@ -1,0 +1,47 @@
+"""Read-only local server for the dynamic policy."""
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import argparse,asyncio,gzip,threading,webbrowser,json
+import feed
+from oracle import ROOT
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--live',action='store_true')
+    parser.add_argument('--paper',action='store_true',help='Compatibility flag. All modes are paper only.')
+    parser.add_argument('--mint',nargs='?',const='')
+    parser.add_argument('--record',action='store_true')
+    parser.add_argument('--max-hold',type=int,choices=range(1,16))
+    parser.add_argument('--port',type=int,default=8765)
+    parser.add_argument('--no-browser',action='store_true')
+    args=parser.parse_args()
+    if args.mint is not None:
+        args.mint=feed.validate_mint(args.mint or input('Mint Solana: '))
+    if not args.live and (args.mint or args.record or args.max_hold):parser.error('Требуется --live')
+    if args.live:
+        threading.Thread(target=asyncio.run,args=(feed.run(args.mint,args.max_hold,args.record),),daemon=True).start()
+    root=ROOT/'reports'
+    examples=gzip.decompress((root/'examples.json.gz').read_bytes())
+    summary=(root/'results.json').read_bytes()
+    html=(ROOT/'web/desk.html').read_bytes()
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path=='/':content=html
+            elif self.path=='/examples':content=examples
+            elif self.path=='/results':content=summary
+            elif self.path=='/live':content=feed.snapshot if args.live else b'null'
+            else:return self.send_error(404)
+            self.send_response(200)
+            self.send_header('Content-Type',('text/html' if self.path=='/' else 'application/json')+'; charset=utf-8')
+            self.send_header('Content-Length',str(len(content)))
+            self.send_header('Cache-Control','no-store')
+            self.end_headers()
+            self.wfile.write(content)
+        def log_message(self,*args):pass
+    with ThreadingHTTPServer(('127.0.0.1',args.port),Handler) as server:
+        url='http://127.0.0.1:%s/'%server.server_port
+        print(url,flush=True)
+        if not args.no_browser:webbrowser.open(url)
+        try:server.serve_forever()
+        except KeyboardInterrupt:pass
+if __name__=='__main__':main()
