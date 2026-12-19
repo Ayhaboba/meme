@@ -17,7 +17,10 @@ def main():
     parser.add_argument('--no-browser',action='store_true')
     args=parser.parse_args()
     if args.mint is not None:
-        args.mint=feed.validate_mint(args.mint or input('Mint Solana: '))
+        try:
+            args.mint=feed.validate_mint(args.mint or input('Mint Solana: '))
+        except ValueError as exc:
+            parser.error(str(exc)+' Введите адрес токена, например адрес, оканчивающийся на pump.')
     if not args.live and (args.mint or args.record or args.max_hold):parser.error('Требуется --live')
     configure(dict(hold=args.max_hold or 60))
     if args.live:
