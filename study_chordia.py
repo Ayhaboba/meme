@@ -101,11 +101,21 @@ def schedule(d, col, threshold):
     return slots,{'raw_signal_seconds':raw,'scheduled':len(slots),'unmatched_slots':no_alt}
 
 
-def ledger(trades, capture=False, finite=True):
-    """Unknown stakes are frozen, never sold or reused. Stress values them at zero."""
-    cash=START; known_net=unknown=attempts=priced=no_entry=blocked=0
+def ledger(trades, capture=False, finite=True, *, allow_unresolved=False):
+    """One position maximum on funded paths; no observed exit means still open.
+
+    Independent opportunity sums and the explicit legacy diagnostic are not
+    eligible single-position portfolios. Stress marking never frees a position.
+    """
+    cash=START; known_net=unknown=attempts=priced=no_entry=blocked=unresolved_blocked=0
     points=[]; peak=START; max_dd=0.
+    first_unknown_decision_second=None
     for t,status,pnl in trades:
+        if status not in ('no_entry','priced','unknown_exit'):
+            raise ValueError(f'unknown execution status: {status}')
+        if finite and unknown and not allow_unresolved:
+            unresolved_blocked+=1
+            continue
         if finite and cash+1e-10<STAKE:
             blocked+=1
             continue
@@ -120,11 +130,14 @@ def ledger(trades, capture=False, finite=True):
         else:
             unknown+=1
             cash-=STAKE
+            if first_unknown_decision_second is None:
+                first_unknown_decision_second=t
         peak=max(peak,cash)
         max_dd=max(max_dd,1.-cash/peak)
         if capture:
             points.append((t+TAIL,known_net,cash))  # log after the entire quote window
     return dict(attempts=attempts,priced=priced,unknown=unknown,no_entry=no_entry,cash_blocked=blocked,
+        unresolved_blocked=unresolved_blocked,first_unknown_decision_second=first_unknown_decision_second,
         known_pnl_usd=known_net,unknown_locked_usd=STAKE*unknown,stress_pnl_usd=cash-START,
         stress_cash_usd=cash,stress_drawdown=max_dd,series=points)
 
@@ -169,6 +182,8 @@ def run_policy(tapes,slots,mode,monte_carlo=False):
     pairs=[(t,winner,others) for t,winner,others in slots if others]
     signal=[trade(t,winner) for t,winner,_ in pairs]
     out={'all_signal_continuous':ledger(full,True),'matched_signal_continuous':ledger(signal,True),
+        'legacy_multi_unresolved_diagnostic':{'all_signal':ledger(full,allow_unresolved=True),
+            'matched_signal':ledger(signal,allow_unresolved=True)},
         'all_signal_independent':ledger(full,finite=False),
         'matched_signal_independent':ledger(signal,finite=False),'matched_slots':len(pairs)}
     if not monte_carlo or not pairs:

@@ -33,10 +33,27 @@ class ChordiaTests(unittest.TestCase):
                               20:[('x',.5,.9,40.)],30:[('x',.5,.9,40.)]},2,0.)
         self.assertEqual(slots,[(15,'x',['y']),(30,'x',[])])
         self.assertEqual(stats['unmatched_slots'],1)
-        p=ledger([(k*15,'unknown_exit',None) for k in range(35)])
-        self.assertEqual(p['unknown'],26)
+    def test_unknown_locks_a_slot_not_only_cash(self):
+        trades=[(15,'priced',.1),(30,'unknown_exit',None),(45,'priced',10.),
+                (60,'no_entry',None),(75,'unknown_exit',None)]
+        p=ledger(trades,capture=True)
+        self.assertEqual(p['unknown'],1)
+        self.assertEqual(p['attempts'],2)
+        self.assertEqual(p['unresolved_blocked'],3)
+        self.assertEqual(p['cash_blocked'],0)
+        self.assertEqual(p['first_unknown_decision_second'],30)
+        self.assertAlmostEqual(p['known_pnl_usd'],.1)
+        self.assertAlmostEqual(p['stress_cash_usd'],20+.1-STAKE)
+        self.assertEqual(len(p['series']),2)
+        self.assertEqual(ledger(trades,allow_unresolved=True)['unknown'],2)
+        self.assertEqual(ledger(trades,finite=False)['priced'],2)
+
+    def test_known_losses_trigger_cash_guard_without_lock(self):
+        p=ledger([(k*15,'priced',-STAKE) for k in range(35)])
+        self.assertEqual(p['priced'],26)
         self.assertEqual(p['cash_blocked'],9)
-        self.assertEqual(p['known_pnl_usd'],0)
+        self.assertEqual(p['unresolved_blocked'],0)
+        self.assertIsNone(p['first_unknown_decision_second'])
         self.assertAlmostEqual(p['stress_cash_usd'],20.-26*STAKE)
 
     def test_paired_contrast_integrates_all_random_alternatives(self):
