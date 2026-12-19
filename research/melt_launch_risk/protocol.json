@@ -1,0 +1,19 @@
+{
+  "source": "https://huggingface.co/datasets/Zinteck/MELT",
+  "revision": "e6fac3050a15afb0c7104ccca897b2ef5ba6d9de",
+  "license": "CC-BY-NC-4.0",
+  "shards": {
+    "pre_migration-00000.parquet": "b476fa59840a46a303323e5057f6022d6f583f8055f666e88a125ff8897b05ce",
+    "pre_migration-00001.parquet": "6900f8893e1f3709c13271b4f41cb5817bbe4302b9494d6914d49e23b5f50e80"
+  },
+  "split": {"train_before_utc": "2025-01-20", "validation_before_utc": "2025-02-01"},
+  "age_s": 60,
+  "post_migration_label_window_s": 3600,
+  "prediction_target": "authors' high-risk label versus medium/low among eventual migrants only",
+  "feature_contract": "only [creation timestamp, creation+60s) curve swap/mint&swap transaction archive; count, activity, directional signed SOL turnover, relative observed transaction-price returns; no addresses, post-cutoff, or migration times as features",
+  "fixed_models": ["training prevalence", "one-feature SOL turnover logistic", "logistic (full prefix)", "hist gradient boosting (full prefix)"],
+  "candidate": "hist gradient boosting (full prefix), fixed hyperparameters and no test-set retuning; logistic reported as additional baseline",
+  "primary_metric": "test average precision versus same-population positive prevalence and one-feature control",
+  "secondary_metrics": ["AUROC", "Brier", "log loss", "day-block paired bootstrap AP delta", "creator-disjoint sensitivity"],
+  "policy": "research only; no real orders, no release of weights or data, no training/inference in production"
+}
