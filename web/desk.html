@@ -1,0 +1,60 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cented · Лаборатория</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1117;color:#e6edf3;font:14px/1.5 system-ui;max-width:1450px;margin:auto;padding:20px 3vw 60px;font-variant-numeric:tabular-nums}header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #293844;padding-bottom:16px;margin-bottom:18px}header b{font-size:21px;letter-spacing:-.7px}em,.green{font-style:normal;color:#62e8c1}.red{color:#ff8793}.orange{color:#ffce85}.end{margin-left:auto}button,select{background:#172632;color:#c5d5e0;border:1px solid #344957;border-radius:8px;font:inherit;padding:8px 12px;cursor:pointer;max-width:100%}button.active,button:hover{background:#12322e;border-color:#427f73;color:#89f4d0}section,article,.card{background:#111c26;border:1px solid #22323f;border-radius:13px;padding:17px;min-width:0}section,.split{margin-top:14px}small,.hint,p{color:#98adbe;font-size:13px}h2{font-size:16px;margin:0 0 8px}.cards,.split{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.split{grid-template-columns:1.75fr 1fr}.card b{display:block;font-size:24px}.scroll{overflow:auto;max-height:340px}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:13px}td,th{padding:7px;border-bottom:1px solid #273744}th{position:sticky;top:0;background:#111c26;color:#9eb4c6;font-weight:500}td:first-child,th:first-child{text-align:left}tr.chosen,tr:hover{background:#1b3441}canvas{width:100%;height:294px;display:block;margin:12px 0}#token{overflow-wrap:anywhere;font:13px monospace}input{width:100%;accent-color:#66daba}#why{min-height:44px}#rows tr{cursor:pointer}#source{color:#ffce85}summary{cursor:pointer}#notice{min-height:22px;margin-top:8px}#controls{margin-top:14px}#empty{color:#ff8793}
+@media(max-width:900px){.cards{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}section,article,.card{padding:12px}.card b{font-size:18px}canvas{height:250px}}
+</style>
+<header><b><em>▥</em> Cented / Lab</b><span id="source">Демосчёт · $20</span><nav class="end"><button id="archive">История</button><button id="stream" disabled>Поток</button></nav></header>
+<div id="empty"></div><div class="cards" id="cards"></div><div id="notice" class="hint"></div>
+<div class="line" id="controls"><select id="orders"></select><span id="token"></span></div>
+<div class="split"><article><div class="line"><strong>Цена · наноSOL</strong><small class="end"><span class="orange">● Сигнал</span>　<span class="green">▲ Вход</span>　<span class="red">▼ Продажа / × списание</span></small></div>
+<canvas id="chart"></canvas><div class="line"><strong id="action"></strong><small id="age"></small></div>
+<input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"><div id="why"></div></article>
+<article><h2 id="heading">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></article></div>
+<section><h2>Журнал решений</h2><div class="scroll"><table><thead><tr><th>Сигнал UTC</th><th>Объём</th><th>План</th><th>Вход</th><th>Выход</th><th>Удержание</th><th>Статус</th><th>Итог</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="research"><h2>Обратное исследование · 8 дополнительных часов</h2><p>Разница между прибыльными и неудачными точками одного токена в одной группе активности. Сравнение по лучшему из 15 сроков после входа на $0,75. Значения рассчитаны по прошлому потоку. Будущая прибыль известна только при разметке.</p><div class="line"><label for="window">Предыстория</label><select id="window"></select></div>
+<div class="scroll"><table><thead><tr><th>Рост</th><th>Случаи</th><th>С контролем</th><th>Δ покупателей</th><th>Δ доли покупок</th><th>Δ лог. цены</th><th>Δ повторов</th></tr></thead><tbody id="reverse"></tbody></table></div>
+<p>Δ — средняя разница. Доли и логарифмическое изменение цены показаны в долях единицы. Случаи пересекаются по времени.</p>
+<h2>Сравнение выходов при одинаковых входах</h2><div id="comparison"></div><p>Суммы по отдельным часовым опытам с перезапуском капитала. Альтернативные выходы могут пересекаться. Oracle видит будущие котировки. Вверху показан отдельный прогон без сброса капитала.</p></section>
+<script>
+const $=id=>document.getElementById(id),get=async u=>(await fetch(u)).json(),usd=n=>n==null?'—':(n<0?'−$':'$')+Math.abs(n).toFixed(3),pc=n=>(100*n).toFixed(1)+'%',clock=t=>t?new Date(t*1000).toISOString().slice(11,19):'—',colour=n=>n<0?'red':'green';
+let R,A,L,book=[],live=false,idx=0,points=[],chosen;
+function stats(s){$('cards').innerHTML=[['Баланс после выходов',usd(20+s.net)],['Входы / сигналы',s.filled+' / '+s.signals],['В плюсе / списано',s.wins+' / '+s.missing],['Макс. просадка',pc(s.dd)]].map(([k,v])=>'<div class="card"><small>'+k+'</small><b>'+v+'</b></div>').join('')}
+function draw(){
+let c=$('chart'),w=c.clientWidth,h=c.clientHeight,k=devicePixelRatio,ctx=c.getContext('2d');c.width=w*k;c.height=h*k;ctx.scale(k,k);ctx.font='11px monospace';ctx.fillStyle='#92a9ba';
+if(!points.length){ctx.fillText('Ожидание обменов',18,60);return}
+let o=chosen,lo=Math.min(...points.map(r=>r[1])),hi=Math.max(...points.map(r=>r[1])),a=Math.min(points[0][0],o?.signal||Infinity),b=Math.max(a+1,points.at(-1)[0],o?.end||0),x=t=>12+(t-a)*(w-94)/(b-a),y=v=>h-40-(h-70)*(v-lo)/(hi-lo||1);
+function line(x1,y1,x2,y2,col){ctx.beginPath();ctx.strokeStyle=col;ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+for(let i=0;i<5;i++){let v=lo+i*(hi-lo||1)/4;line(0,y(v),w-74,y(v),'#263847');ctx.fillText(v.toPrecision(5),w-69,y(v));if(i%2===0)ctx.fillText(clock(a+(b-a)*i/4),x(a+(b-a)*i/4),h-10)}
+let prev;for(let [t,v] of points){if(prev&&t-prev[0]<=5)line(x(prev[0]),y(prev[1]),x(t),y(v),'#7fb0cf');ctx.fillStyle='#b9daf0';ctx.fillRect(x(t)-1,y(v)-1,2,2);prev=[t,v]}
+if(!o)return;
+let step=o.reviews[+$('slider').value-1];let time=step?.t||o.signal;line(x(time),8,x(time),h-28,'#b3a5ff');
+for(let [t,sign,col,off] of [[o.signal,'●','#ffce85',4],[o.buy,'▲','#62e8c1',18],[o.end,o.kind==='SELL'?'▼':'×','#ff8793',-8]]){if(!t)continue;let v=points.find(p=>p[0]===t);ctx.fillStyle=col;ctx.font='bold 15px sans-serif';ctx.fillText(sign,x(t)-6,v?y(v[1])+off:h-42)}
+}
+function decision(){
+let o=chosen,step=o?.reviews[+$('slider').value-1],f=o?.forecast||L?.prediction;
+$('action').textContent=step?.action||(o?'SIGNAL':L?.note||'WAIT');
+$('age').textContent=step?clock(step.t)+' · прошло '+step.age+' с · котировка возрастом '+step.stale+' с':clock(f?.t);
+$('why').textContent=step?'Оценка при ликвидации '+pc(step.mark)+' · P(продать) '+pc(step.p_sell)+' · лучший срок через '+step.best+' с':f?'P(вход Oracle) '+pc(f.entry)+' · P(исполнение) '+pc(f.fill)+' · сумма '+usd(f.size):'Сбор событий';
+$('heading').textContent=step?'Прогноз по открытой позиции':'Прогноз до покупки';
+let grid=step?.grid||f?.grid.filter((_,i)=>i%3===[.5,.75,1].indexOf(f.size))||[];
+$('grid').innerHTML=grid.map(([ev,p,r],i)=>'<tr class="'+(i+1===(step?.best||f?.horizon)?'chosen':'')+'"><td>'+(i+1)+' с</td><td>'+pc(p/1e4)+'</td><td class="'+colour(ev)+'">'+pc(ev/1e4)+'</td><td>'+pc(r/1e4)+'</td></tr>').join('');
+$('risk').textContent=step?'Риск — вероятность закончить с потерей от 10% к сумме покупки.':'Риск — вероятность просадки позиции от 10% до выхода. При отсутствии цены возможна полная потеря.';
+draw()}
+function pick(i){idx=i;chosen=book[i];$('orders').value=i;points=live?L.points:(chosen?.points||[]);$('token').textContent=(live?L.focus:chosen?.mint)||'Нет событий';$('slider').max=chosen?.reviews.length||0;$('slider').value=$('slider').max;decision()}
+function render(){
+book=live?L.book:A;stats(live?L.summary:R.single);$('stream').className=live?'active':'';$('archive').className=live?'':'active';$('research').hidden=live;
+$('notice').textContent=live?L.status+' · '+L.note+' · медиана возраста события '+Math.round(L.lag||0)+' мс · расчёт '+(L.compute||0).toFixed(2)+' мс · поток '+L.trades:'7 октября 2026 UTC · один счёт на 11 отрезков. В журнале ниже — независимые почасовые прогоны. Выбери сделку и двигай ползунок.';
+$('orders').hidden=live;$('orders').innerHTML=book.map((o,i)=>'<option value="'+i+'">'+clock(o.signal)+' · '+o.kind+' · '+usd(o.pnl)+'</option>').join('');
+$('rows').innerHTML=book.map((o,i)=>'<tr data-i="'+i+'"><td>'+clock(o.signal)+'</td><td>'+usd(o.size)+'</td><td>'+o.initial+' с</td><td>'+clock(o.buy)+'</td><td>'+clock(o.end)+'</td><td>'+(o.buy&&o.end?o.end-o.buy+' с':'—')+'</td><td>'+o.kind+'</td><td class="'+colour(o.pnl)+'">'+usd(o.pnl)+'</td></tr>').reverse().join('')||'<tr><td colspan="8">Нет заявок</td></tr>';
+pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)))}
+function reverse(){let w=$('window').value;
+$('reverse').innerHTML=R.holdout.reverse.map((r,i)=>'<tr><td>'+['3–5','5–10','10–20','20–50','50–100','100+'][i]+'%</td><td>'+r.count+'</td><td>'+r.matched+'</td>'+['buyers','buy_share','change','repeat'].map(k=>'<td>'+r.diff[k+'_'+w+'s'].toFixed(4)+'</td>').join('')+'</tr>').join('')}
+$('window').innerHTML=[1,3,5,7,10,15,30,60].map(i=>'<option value="'+i+'">'+i+' с</option>').join('');$('window').value=10;$('window').onchange=reverse;
+$('orders').onchange=e=>pick(+e.target.value);$('slider').oninput=decision;$('rows').onclick=e=>{let tr=e.target.closest('[data-i]');if(!live&&tr)pick(+tr.dataset.i)};
+$('archive').onclick=()=>{live=false;render()};$('stream').onclick=()=>{live=true;render()};new ResizeObserver(draw).observe($('chart'));
+async function main(){[R,A,L]=await Promise.all(['/results','/examples','/live'].map(get));live=!!L?.summary;render();reverse();
+let v=R.holdout.same_entries;$('comparison').textContent='Адаптивно '+usd(v.adaptive)+' · По плану '+usd(v.initial)+' · 5 с '+usd(v.fixed5)+' · 10 с '+usd(v.fixed10)+' · Oracle 15 с '+usd(v.oracle15);
+if(L!==null){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{let u=await get('/live');if(u?.summary){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live)render()}},1000)}}
+main().catch(e=>$('empty').textContent=e.message);
+</script></html>
