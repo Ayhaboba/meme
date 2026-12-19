@@ -10,6 +10,22 @@ import numpy as np
 
 MODEL_FILE = Path(__file__).with_name('archive_model.json')
 MODEL_SHA256 = 'fc0d62697dd90f9cce97ec55140e491f851f6c8d392b6079242615b0debc4d22'
+CHART_FILE = Path(__file__).with_name('archive_chart.json')
+CHART_SHA256 = '88aaa36058505fc1e4d4f2674f9f6d7dd5bd9f7d8a941b9d9feac4359abcf945'
+
+
+def load_chart():
+    try:
+        raw = CHART_FILE.read_bytes()
+        if sha256(raw).hexdigest() != CHART_SHA256:
+            return None
+        chart = json.loads(raw)
+        if chart.get('schema') == 'meme.archive_chart.v1':
+            return chart
+    except (OSError,ValueError):
+        return None
+
+
 LIVE_BLOCKER = ('Нет доказанной полноты 15-секундного окна и порядка '
                 'сделок внутри секунды; архивные признаки не воспроизводятся '
                 'на текущем потоке. Прогноз не рассчитан.')
@@ -75,15 +91,15 @@ class ResearchModels:
                          artifact_status='verified' if self.artifact is not None else 'unavailable')
                 for key,meta in META.items()}
 
-    def archive_example(self):
+    def archive_example(self, summary=None, example_id="oct15-late-first-common"):
         if self.artifact is None:
             return {key:dict(meta,state='unsupported',scope='archive_replay',
                              reason='Архивный снимок отсутствует или не прошёл проверку целостности.')
                     for key,meta in META.items()}
-        x=self.artifact['example_summary']
+        x=self.artifact['example_summary'] if summary is None else summary
         ada=output(self.artifact['ada_r2'],x,'ada_r2')
         priced,availability,stress=output(self.artifact['ols'],x,'ols')
-        common=dict(state='ok',scope='archive_replay',example_id='oct15-late-first-common')
+        common=dict(state='ok',scope='archive_replay',example_id=example_id)
         return {
             'ada_r2': dict(META['ada_r2'],**common,prediction=ada),
             'ols': dict(META['ols'],**common,prediction=priced*META['ols']['lot_usd'],

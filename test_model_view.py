@@ -8,6 +8,7 @@ from unittest.mock import patch
 import feed
 from model_view import comparison_frame, fixture
 from research.live_research_models.test_archive import ArchivedResearchModels
+from research.live_research_models.test_demo import ArchiveChartTests
 
 
 class ModelViewTests(unittest.TestCase):

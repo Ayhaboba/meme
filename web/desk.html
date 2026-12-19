@@ -47,7 +47,7 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 /* Plot and comparisons stay in view together; archive trade detail remains separate. */
 .plot-compare{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:14px;margin-top:8px}
 .plot-compare.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.chart:has(.plot-compare.split){grid-column:1/-1}
+.chart:has(.plot-compare.split),.chart:has(.plot-compare.archive-scene){grid-column:1/-1}
 .chart:has(.plot-compare.split)~.watch{grid-column:1/-1}
 .comparebox{border:1px solid #2e3830;background:#101613;border-radius:12px;padding:12px;min-width:0}
 .comparebox .eyebrow{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--lime);text-transform:uppercase}
@@ -75,11 +75,24 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 .research-models{margin-top:13px;border-top:1px solid #35443a;padding-top:10px}
 .research-models h3{margin-bottom:6px}
 .research-models p{margin-bottom:7px}
-.research-models .model-card .reading{display:block;color:var(--lime);font-weight:750;font-size:21px;margin-top:3px}
+.research-models .model-card .reading{display:block;color:var(--lime);font-weight:750;font-size:21px;margin-top:3px}.research-models .model-card .reading.red{color:var(--down)}
 .research-models .model-card .metric-caption{display:block;color:#cad2cb;font-size:11px;margin-top:3px}
 .research-models .model-card .model-explain{line-height:1.55}
 #archive-models-host .comparebox{margin:8px 0}
 #archive-models-host .research-models{margin-top:0;border-top:1px solid #2e3830}
+.plot-compare.archive-scene {grid-template-columns:minmax(0,1fr)}
+.archive-scene #chartarea .graph{min-height:320px!important}
+#archive-header{margin:8px 0 2px;padding:8px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
+#archive-header .archive-identity{font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+#archive-header strong{font-size:15px;letter-spacing:-.3px}
+#archive-decision-key{color:#d8fba3}
+#market-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
+#archive-log{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;color:#b9cbb6}
+.archive-zoom{border:1px solid var(--line);border-radius:8px;display:flex;align-items:center}.archive-zoom button{font-size:15px;line-height:1;padding:5px 8px;color:var(--lime)}.archive-zoom button+button{border-left:1px solid var(--line)}
+#archive-log[aria-pressed=true]{color:var(--lime);border-color:#657d4b}
+#archive-coverage{color:#a7afa8;font-size:11px;line-height:1.55}
+@media(max-width:720px){.archive-scene #chartarea .graph{min-height:260px!important}}
+
 
 nav button#models-jump{color:var(--lime)}
 @media(max-width:720px){.plot-compare.split{grid-template-columns:minmax(0,1fr)}.plot-compare.split #chartarea .graph{min-height:210px!important}}
@@ -94,10 +107,12 @@ nav button#models-jump{color:var(--lime)}
 <div class="grid" id="overview">
 <section class="chart panel">
 <div class="spread"><div class="tabs flat"><button class="active" id="market"><i data-icon="wave"></i>Рынок</button><button id="forecast" aria-pressed="false"><i data-icon="line"></i><span id="forecast-label">Модели</span></button></div><div class="tabs" id="ranges"><button class="active" data-s="60">1 мин</button><button data-s="300">5 мин</button><button data-s="900">15 мин</button><button data-s="0">Всё</button></div></div>
-<div id="plot-compare" class="plot-compare"><div id="chartarea" style="display:flex;flex:1;flex-direction:column"><div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div></div>
-<div class="line" style="margin-top:12px"><div class="tabs" id="period"><button data-tf="1" class="active">1 с</button><button data-tf="5">5 с</button><button data-tf="15">15 с</button><button data-tf="60">1 м</button></div><button id="follow" style="color:var(--lime);margin-left:auto">Сброс</button></div>
+<div id="plot-compare" class="plot-compare"><div id="chartarea" style="display:flex;flex:1;flex-direction:column">
+<div id="archive-header" hidden><strong>Реальная история токена · архивный повтор</strong><span id="archive-mint" class="archive-identity"></span><small id="archive-meta"></small><small id="archive-coverage"></small></div>
+<div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend" id="trade-legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div><div class="row legend" id="archive-legend" hidden><span id="archive-decision-key">┆ Прогноз</span><span>▥ Нет записи</span><span>▮ Объём SOL</span></div></div>
+<div class="line" style="margin-top:12px"><div class="tabs" id="period"><button data-tf="1" class="active">1 с</button><button data-tf="5">5 с</button><button data-tf="15">15 с</button><button data-tf="60">1 м</button></div><div id="market-actions"><div class="archive-zoom" id="archive-zoom" hidden><button id="archive-less" aria-label="Уменьшить масштаб">−</button><button id="archive-more" aria-label="Увеличить масштаб">+</button></div><button id="archive-log" hidden aria-pressed="true" aria-label="Логарифмическая шкала цены">LOG цены</button><button id="follow" style="color:var(--lime)">Сброс</button></div></div>
 <small id="ohlc" style="font:11px/1.6 monospace;margin-top:8px;white-space:pre-wrap"></small>
-<div class="graph" style="min-height:320px;touch-action:none"><canvas id="chart"></canvas></div><input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"></div>
+<div class="graph" style="min-height:320px;touch-action:none"><canvas id="chart" role="img" aria-label="Свечной график цены и объёма"></canvas></div><input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"></div>
 <aside id="model-compare" class="comparebox" hidden aria-labelledby="compare-title">
 <div class="eyebrow" id="compare-kicker">Общий снимок · отдельные веса</div>
 <h2 id="compare-title">Сравнение прогнозов</h2>
@@ -112,8 +127,8 @@ nav button#models-jump{color:var(--lime)}
 <p style="margin-top:6px">Проверить без RPC: <code>bash run.sh --preview-models --port 8766</code>. Используются настоящие веса и синтетический поток; заявок и настроек счёта нет.</p>
 <p style="margin-top:6px">Горизонт отсчитывается от модельного входа. Прогноз доходности и P(плюса) не являются P(исполнения). Риск — модельная вероятность просадки позиции на 10% до выхода. H03 и другие архивные эксперименты не подключены к этому потоку.</p>
 </details></aside><div id="archive-models-host" hidden></div></div>
-<div hidden id="forecastarea"><p style="margin-top:12px">Ниже — старый прогноз выбранной сделки. Он не использует архивный снимок из сравнения выше.</p><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
-<aside class="panel pad watch">
+<div hidden id="forecastarea"><p style="margin-top:12px">Ниже — прогноз отдельной сделки из журнала, не показанного выше архивного случая.</p><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
+<aside class="panel pad watch" id="monitor-watch">
 <svg class="mesh" id="mesh" viewBox="0 0 290 160" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eyebrow">Мониторинг модели</div><h2 id="model">Cented</h2><span id="token"></span><div class="line"><strong id="action"></strong><small id="age"></small></div><div id="why"></div><div class="mode pill" id="modelmode"><i data-icon="wave"></i>Автоматический вход и выход</div><div class="activity" id="activity"></div><div class="notice" id="notice"></div></aside>
 <div style="min-width:0"><section class="feed panel" id="feed"><div class="row feedhead"><h2>Лента событий</h2><select id="orders"></select><div class="tabs flat"><button id="archive">История</button><button id="stream" disabled>Поток</button></div></div><div class="scroll"><table><thead><tr><th>Сигнал UTC</th><th>Объём</th><th>План</th><th>Вход</th><th>Конец попытки</th><th>Удержание</th><th>Статус</th><th>PnL / стресс</th></tr></thead><tbody id="rows"></tbody></table></div></section></div>
 <div class="rhs"><section class="panel pad"><div class="spread"><h2>Открытые позиции</h2><small id="nopen"></small></div><div id="pos"></div></section>
@@ -130,7 +145,7 @@ nav button#models-jump{color:var(--lime)}
 <h2>Сравнение выходов при одинаковых входах</h2><div id="comparison"></div><p>Суммы по отдельным часовым опытам с перезапуском капитала. Альтернативные выходы могут пересекаться. Oracle видит будущие котировки. Вверху показан отдельный прогон без сброса капитала.</p></section>
 </main>
 <script>const $=id=>document.getElementById(id),get=async u=>(await fetch(u)).json(),usd=n=>n==null?'—':(n<0?'−$':'$')+Math.abs(n).toFixed(3),pc=n=>(100*n).toFixed(1)+'%',clock=t=>t?new Date(t*1000).toISOString().slice(11,19):'—',colour=n=>n<0?'red':'green';
-let R,A,L,book=[],live=false,idx=0,points=[],chosen;
+let R,A,L,book=[],live=false,idx=0,points=[],chosen,journalInspect=false,linkedChart=null,archiveLog=true,oldRange=null,oldTf=null;
 const paths={wave:'M2 12h4l4-9 4 17 4-10h4',line:'M2 17l7-7 4 4 8-9m-6 0h6v6',cash:'M3 7l14-4v4M3 7h17v13H3zM20 11h-6v5h6',pnl:'M3 20V4m0 16h18M7 15l4-5 3 2 6-7',target:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5m0 5 9-9m-4 0v4h4',shield:'m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM9 11l2 2 4-4',full:'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5',copy:'M8 8h12v13H8zM15 5V3H3v13h2',external:'M9 5H4v15h15v-5M13 3h8v8M10 14 21 3',pause:'M8 5v14m8-14v14',play:'M6 4v16l13-8z',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0m-9 4v-5m0-3v.2',radar:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12 20 4M12 12h.1',x:'m6 6 12 12M6 18 18 6',layers:'m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',up:'M5 18 18 5m-9 0h9v9',down:'M5 6l13 13m0-9v9H9',next:'m9 6 6 6-6 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',bot:'M4 7h16v12H4zM12 3v4M9 12v2m6-2v2M2 11v4m20-4v4'};
 function icon(k,n=16){return '<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'}
 document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon));
@@ -164,6 +179,7 @@ $('edit').textContent=live&&!L.preview_models?($('form').hidden?'Настрои�
 }
 let tf=1,span=0,right=null,hover=null,drag=null,chartKey='',stepPx=1;
 const canvas=$('chart');
+$('archive-log').onclick=()=>{archiveLog=!archiveLog;$('archive-log').setAttribute('aria-pressed',String(archiveLog));draw()};
 function resetView(){right=null;span=0;hover=null;draw()}
 $('period').onclick=e=>{
  if(!e.target.dataset.tf)return;
@@ -173,11 +189,13 @@ $('period').onclick=e=>{
 };
 $('follow').onclick=resetView;
 canvas.ondblclick=resetView;
-canvas.onwheel=e=>{
- e.preventDefault();
- span=Math.max(12,Math.min(1500,Math.round((span||canvas.dataset.count)*Math.exp(.002*e.deltaY))));
+function zoomChart(factor){
+ if(linkedChart&&right==null)right=+canvas.dataset.end;
+ span=Math.max(linkedChart?5:12,Math.min(1500,Math.round((span||canvas.dataset.count)*factor)));
  draw()
-};
+}
+canvas.onwheel=e=>{e.preventDefault();zoomChart(Math.exp(.002*e.deltaY))};
+$('archive-less').onclick=()=>zoomChart(1.35);$('archive-more').onclick=()=>zoomChart(.72);
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,+canvas.dataset.end]};
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
 canvas.onpointermove=e=>{
@@ -187,10 +205,10 @@ canvas.onpointermove=e=>{
 canvas.onpointerleave=()=>{hover=null;draw()};
 function candles(rows,seconds){
  let bars=[];
- for(let [t,c,o=c,hi=c,lo=c,v=0] of rows){
+ for(let [t,c,o=c,hi=c,lo=c,v=0,count=0] of rows){
   let time=Math.floor(t/seconds)*seconds,b=bars.at(-1);
-  if(!b||b.time!==time)bars.push({time,o,hi,lo,c,v});
-  else {b.hi=Math.max(b.hi,hi);b.lo=Math.min(b.lo,lo);b.c=c;b.v+=v}
+  if(!b||b.time!==time)bars.push({time,o,hi,lo,c,v,count});
+  else {b.hi=Math.max(b.hi,hi);b.lo=Math.min(b.lo,lo);b.c=c;b.v+=v;b.count+=count}
  }
  return bars
 }
@@ -200,26 +218,37 @@ function draw(){
  canvas.width=w*k;canvas.height=h*k;ctx.scale(k,k);ctx.font='11px monospace';ctx.fillStyle='#98a3a7';
  $('ohlc').textContent='';
  if(!points.length){ctx.fillText('Ожидание обменов',18,60);return}
- let key=live?L.focus:chosen?.signal;
- if(key!==chartKey){if(!chartKey||typeof key!==typeof chartKey){tf=points[0].length<6?5:1;for(let b of $('period').children)b.classList.toggle('active',+b.dataset.tf===tf)}chartKey=key;right=null;span=0;hover=null}
+ let key=linkedChart?'archive-linked':live?L.focus:chosen?.signal;
+ if(key!==chartKey){if(!linkedChart&&(!chartKey||typeof key!==typeof chartKey)){tf=points[0].length<6?5:1;for(let b of $('period').children)b.classList.toggle('active',+b.dataset.tf===tf)}chartKey=key;right=null;span=0;hover=null}
  const legacy=points[0].length<6, bars=candles(points,tf),last=bars.at(-1).time;
- const width=w-66,n=span||Math.max(12,range?Math.ceil(range/tf):1+(last-bars[0].time)/tf);
- let end=Math.min(last,Math.max(right??last,bars[0].time+(n-1)*tf)),start=end-(n-1)*tf;
- canvas.dataset.count=n;canvas.dataset.end=end;stepPx=width/(n+1);
- $('follow').textContent=end<last?'К рынку →':'Сброс';
+ const width=w-66,n=span||Math.max(linkedChart?3:12,range?Math.ceil(range/tf):1+(last-bars[0].time)/tf);
+ const baseEnd=linkedChart&&range ? Math.floor(((range===300?linkedChart.default_end:linkedChart.decision+Math.max(45,range-15))-1)/tf)*tf : last;
+ const earliest=linkedChart?Math.floor(linkedChart.start/tf)*tf:bars[0].time;
+ let end=Math.min(last,Math.max(right??baseEnd,earliest+(n-1)*tf)),start=end-(n-1)*tf;
+ canvas.dataset.count=n;canvas.dataset.end=end;canvas.dataset.start=start;canvas.dataset.step=tf;stepPx=width/(n+1);
+ $('follow').textContent=linkedChart?'Сброс':end<last?'К рынку →':'Сброс';
  const shown=bars.filter(b=>b.time>=start&&b.time<=end);
  if(!shown.length){ctx.fillText('Нет обменов в этом окне',10,40);return}
- let low=Math.min(...shown.map(b=>b.lo)),high=Math.max(...shown.map(b=>b.hi)),pad=(high-low)*.09||high*.01||1;
+ const log=linkedChart&&archiveLog,scale=v=>log?Math.log(v):v, unscale=v=>log?Math.exp(v):v;
+ let low=Math.min(...shown.map(b=>scale(b.lo))),high=Math.max(...shown.map(b=>scale(b.hi))),pad=(high-low)*.09||Math.abs(high)*.01||1;
  low-=pad;high+=pad;
- const floor=h-66,x=t=>stepPx*(1+(t-start)/tf),y=v=>floor-(floor-12)*(v-low)/(high-low);
+ const floor=h-66,x=t=>stepPx*(1+(t-start)/tf),y=v=>floor-(floor-12)*(scale(v)-low)/(high-low);
  const line=(a,b,c,d,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke()};
  const color=b=>b.c>=b.o?'#60e3b6':'#ff768c',vol=Math.max(...shown.map(b=>b.v),.001),bw=Math.min(18,Math.max(1,stepPx*.7));
  for(let j=0;j<=4;j++){
-  const v=low+(high-low)*j/4;
+  const v=unscale(low+(high-low)*j/4);
   line(0,y(v),width,y(v),'#293031');ctx.fillText(v.toFixed(2),width+5,y(v)+4)
  }
  for(let j=0;j<width-44;j+=Math.max(85,width/5)){
-  line(j,6,j,h-23,'#212728');ctx.fillText(clock(start+Math.round(j/stepPx)*tf),j,h-6)
+  line(j,6,j,h-23,'#212728');ctx.fillText(clock(start+Math.round(j/stepPx-(linkedChart?1:0))*tf),j,h-6)
+ }
+ if(linkedChart){
+  const occupied=new Set(shown.map(b=>b.time));
+  ctx.fillStyle='#a1aaa920';
+  for(let t=start;t<=end;t+=tf)if(!occupied.has(t)){
+   ctx.fillRect(x(t)-bw/2,h-34,bw,9);
+  }
+  ctx.fillStyle='#a4aea7';ctx.fillText('Объём SOL',8,h-48);
  }
  for(let b of shown){
   let u=x(b.time),col=color(b);
@@ -228,10 +257,18 @@ function draw(){
   ctx.fillStyle=col+'80';ctx.fillRect(u-bw/2,h-23,bw,-34*b.v/vol)
  }
  let cur=shown.at(-1),py=y(cur.c);
+ if(linkedChart)$('price').textContent=cur.c.toFixed(3);
  ctx.setLineDash([3,4]);line(0,py,width,py,color(cur));ctx.setLineDash([]);
  ctx.fillStyle=color(cur);ctx.fillRect(width,py-9,65,18);ctx.fillStyle='#101717';ctx.fillText(cur.c.toFixed(3),width+4,py+4);
+ if(linkedChart&&linkedChart.decision>=start&&linkedChart.decision<=end+tf-1){
+  const d=x(linkedChart.decision);
+  ctx.setLineDash([4,3]);line(d,8,d,h-22,'#bbef72');ctx.setLineDash([]);
+  const label='Прогноз '+clock(linkedChart.decision)+' UTC';
+  const lw=ctx.measureText(label).width+14, lx=Math.max(1,Math.min(width-lw-3,d+5));
+  ctx.fillStyle='#273721';ctx.fillRect(lx,10,lw,18);ctx.fillStyle='#d9f9af';ctx.fillText(label,lx+7,23);
+ }
  const snap=t=>Math.floor(t/tf)*tf;
- for(let o of live?(L.market_source==='PumpSwap'?[]:book.filter(o=>o.mint===L.focus)):chosen?[chosen]:[]){
+ for(let o of linkedChart?[]:live?(L.market_source==='PumpSwap'?[]:book.filter(o=>o.mint===L.focus)):chosen?[chosen]:[]){
   let t=o.reviews[+$('slider').value-1]?.t||o.signal;
   if(o===chosen&&snap(t)>=start&&snap(t)<=end)line(x(snap(t)),5,x(snap(t)),h-23,'#bded6c85');
   for(let [time,s,col,dy] of [[o.signal,'●','#ffce85',-6],[o.buy,'▲','#62e8c1',15],[o.end,o.kind==='SELL'?'▼':'×','#ff8793',-8]]){
@@ -240,10 +277,13 @@ function draw(){
   }
  }
  if(hover){
-  cur=shown.reduce((a,b)=>Math.abs(x(b.time)-hover[0])<Math.abs(x(a.time)-hover[0])?b:a);
-  let u=x(cur.time);ctx.setLineDash([4,4]);line(u,0,u,h-20,'#a8b2b4');line(0,hover[1],width,hover[1],'#a8b2b4')
+  const hovered=start+Math.max(0,Math.min(n-1,Math.round(hover[0]/stepPx-1)))*tf;
+  cur=linkedChart?shown.find(b=>b.time===hovered):shown.reduce((a,b)=>Math.abs(x(b.time)-hover[0])<Math.abs(x(a.time)-hover[0])?b:a);
+  let u=x(cur?.time??hovered);ctx.setLineDash([4,4]);line(u,0,u,h-20,'#a8b2b4');line(0,hover[1],width,hover[1],'#a8b2b4');ctx.setLineDash([]);
+  if(!cur){$('ohlc').textContent=clock(hovered)+' UTC · Нет сделки в архивном интервале';return}
  }
- $('ohlc').textContent=clock(cur.time)+' UTC   '+['o','hi','lo','c'].map((f,i)=>'OHLC'[i]+' '+cur[f].toFixed(3)).join('  ')+(legacy?'  · По закрытиям секунд':'  · '+cur.v.toFixed(2)+' SOL')
+ $('ohlc').textContent=clock(cur.time)+' UTC   '+['o','hi','lo','c'].map((f,i)=>'OHLC'[i]+' '+cur[f].toFixed(3)).join('  ')+(legacy?'  · По закрытиям секунд':'  · '+cur.v.toFixed(2)+' SOL'+(linkedChart?' · '+cur.count+' сделок':''));
+
 }
 const rejectionNames={
  proof_pending:'Проверка не успела', proof_budget:'Лимит запросов доказательства',
@@ -271,7 +311,8 @@ function showResearchModels({isLive,preview=false}){
  add(block,'h3','AdaBoost.R2 и OLS');
  add(block,'p',isLive&&!preview?'Исследовательские прогнозы · только просмотр. Рабочие демомодели ниже.':'Архивный повтор · обе модели на одном входном снимке. Другой лот и другая целевая величина.');
  if(!isLive||preview){
-  add(block,'p','15 октября 2026 UTC · отдельный снимок, не график выбранной сделки.');
+  const c=researchOutputs?.chart;
+  add(block,'p',c&&!preview?'Тот же mint и прогноз '+clock(c.decision)+' UTC на графике. Модели видят только данные до линии.':'Архивный снимок, отдельный от показанного графика.');
  }
  const cards=add(block,'div','','model-cards');
  for(const [key,name] of [['ada_r2','AdaBoost.R2'],['ols','OLS']]){
@@ -323,10 +364,37 @@ function renderCompare(){
    return '<article class="model-card'+(selected?' active-pack':'')+'"><h3>Веса $'+key+'</h3><span class="role">'+(sample?'Офлайн расчёт':selected?'Выбранный демосчёт':'Второй демосчёт')+'</span><small>Лот '+money2(m.lots[lot])+'</small><dl>'+metrics.map(([label,value,tone])=>'<div><dt>'+label+'</dt><dd class="'+tone+'">'+percentOrDash(value)+'</dd></div>').join('')+'</dl></article>'
  }).join('')
 }
+function syncChart(){
+ const next=!live&&(!journalInspect||activePane===true)?researchOutputs?.chart:null;
+ if(!!next!==!!linkedChart){
+  right=null;span=0;hover=null;
+  if(next){oldRange=range;oldTf=tf;range=300;tf=innerWidth<=720?15:5}
+  else {range=oldRange??60;tf=oldTf??1}
+ }
+ linkedChart=next;
+ points=live?L.points:(linkedChart?.series||chosen?.points||[]);
+ const a=linkedChart;
+ $('cards').hidden=!!a;$('monitor-watch').hidden=!!a;
+ $('archive-header').hidden=!a;$('archive-log').hidden=!a;$('archive-zoom').hidden=!a;
+ $('archive-legend').hidden=!a;$('trade-legend').hidden=!!a;
+ $('plot-compare').classList.toggle('archive-scene',!!a);
+ $('slider').hidden=!!a||!chosen?.reviews.length;
+ $('price').textContent=points.length?points.at(-1)[1].toFixed(3):'—';
+ $('token').textContent=(live?L.focus:a?.mint||chosen?.mint)||'Нет событий';
+ if(a){
+  const d=new Date(a.decision*1000).toISOString().slice(0,10);
+  $('archive-mint').textContent=a.mint;
+  $('archive-meta').textContent=d+' · прогноз '+clock(a.decision)+' UTC · '+a.source;
+  $('archive-coverage').textContent='До линии — данные для моделей, после — история для сравнения, не предсказание. Заявок нет.';
+ }
+ for(let b of $('period').children)b.classList.toggle('active',+b.dataset.tf===tf);
+ for(let b of $('ranges').children)b.classList.toggle('active',+b.dataset.s===range)
+}
 function showPane(){
  const compare=live&&activePane!==false, detail=!live&&activePane===true, open=compare||detail;
- $('model-compare').hidden=!compare;$('forecastarea').hidden=!detail;$('archive-models-host').hidden=!detail;
+ $('model-compare').hidden=!compare;$('forecastarea').hidden=!detail||!!researchOutputs?.chart;$('archive-models-host').hidden=!detail;
  $('plot-compare').classList.toggle('split',compare||detail);
+ syncChart();
  $('forecast-label').textContent='Прогноз';
  $('market').className=open?'':'active';$('forecast').className=open?'active':'';
  $('forecast').setAttribute('aria-pressed',String(open));
@@ -357,8 +425,8 @@ pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)));sh
 function reverse(){let w=$('window').value;
 $('reverse').innerHTML=R.holdout.reverse.map((r,i)=>'<tr><td>'+['3–5','5–10','10–20','20–50','50–100','100+'][i]+'%</td><td>'+r.count+'</td><td>'+r.matched+'</td>'+['buyers','buy_share','change','repeat'].map(k=>'<td>'+r.diff[k+'_'+w+'s'].toFixed(4)+'</td>').join('')+'</tr>').join('')}
 $('window').innerHTML=[1,3,5,7,10,15,30,60].map(i=>'<option value="'+i+'">'+i+' с</option>').join('');$('window').value=10;$('window').onchange=reverse;
-$('orders').onchange=e=>pick(+e.target.value);$('slider').oninput=decision;$('rows').onclick=e=>{let tr=e.target.closest('[data-i]');if(!live&&tr)pick(+tr.dataset.i)};
-$('archive').onclick=()=>{live=false;activePane=null;render()};$('stream').onclick=()=>{live=true;activePane=null;render()};new ResizeObserver(draw).observe($('chart'));
+$('orders').onchange=e=>{journalInspect=true;activePane=false;pick(+e.target.value);showPane()};$('slider').oninput=decision;$('rows').onclick=e=>{let tr=e.target.closest('[data-i]');if(!live&&tr){journalInspect=true;activePane=false;pick(+tr.dataset.i);showPane();$('chartarea').scrollIntoView({block:'start'})}};
+$('archive').onclick=()=>{live=false;activePane=null;journalInspect=false;render()};$('stream').onclick=()=>{live=true;activePane=null;render()};new ResizeObserver(draw).observe($('chart'));
 async function main(){[R,A,L,researchOutputs]=await Promise.all(['/results','/examples','/live'].map(get).concat(get('/research-models').catch(()=>null)));live=!!L?.summary;render();reverse();
 let v=R.holdout.same_entries;$('comparison').textContent='Адаптивно '+usd(v.adaptive)+' · По плану '+usd(v.initial)+' · 5 с '+usd(v.fixed5)+' · 10 с '+usd(v.fixed10)+' · Oracle 15 с '+usd(v.oracle15);
 if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}},1000)}}
@@ -368,7 +436,7 @@ $('home').onclick=()=>scrollTo(0,0);$('models-jump').onclick=()=>{activePane=tru
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 $('pause').innerHTML=icon('pause');$('pause').onclick=()=>{frozen=!frozen;$('pause').textContent=frozen?'▶':'Ⅱ';$('pause').title=frozen?'Возобновить экран':'Заморозить экран'};
 $('market').onclick=()=>{activePane=false;showPane()};
-$('forecast').onclick=()=>{activePane=true;showPane();if(innerWidth<=720)$(live?'model-compare':'archive-models-host').scrollIntoView({block:'start'})};
+$('forecast').onclick=()=>{activePane=true;showPane();if(live&&innerWidth<=720)$('model-compare').scrollIntoView({block:'start'})};
 $('ranges').onclick=e=>{if(!e.target.dataset.s)return;span=0;right=null;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';draw()};
 const fields=[
  ['profile','Профиль модели','Набор обученных весов. Переключение показывает отдельный счёт и не закрывает позиции.'],

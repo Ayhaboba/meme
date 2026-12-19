@@ -53,9 +53,15 @@ def main():
         content=json.loads(feed.snapshot)
         content.update(fixture(monitor.agents))
         preview=json.dumps(content,allow_nan=False).encode()
-    from research.live_research_models import ResearchModels
+    from research.live_research_models import ResearchModels, load_chart
     research=ResearchModels.load()
-    research_models=json.dumps(dict(archive=research.archive_example(),live=research.evaluate()),
+    chart=load_chart()
+    if chart is None:
+        archive_predictions=research.archive_example()
+    else:
+        summary=chart.pop('feature_summary')
+        archive_predictions=research.archive_example(summary,f"{chart['mint']}:{chart['decision']}")
+    research_models=json.dumps(dict(archive=archive_predictions,live=research.evaluate(),chart=chart),
                               ensure_ascii=False,allow_nan=False).encode()
     root=ROOT/'reports'
     examples=gzip.decompress((root/'examples.json.gz').read_bytes())
