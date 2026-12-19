@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""One-axis hindsight diagnostics on a pinned, ALREADY USED archive. No trading APIs.
+python decision_oracle_probe.py ZIP --out result.json
+Separate stand-alone, dependency-free research artifact; no live/production imports."""
+from __future__ import annotations
+import argparse, csv, gzip, hashlib, io, json, math, zipfile
+from collections import defaultdict, Counter
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import median
+
+SOURCE_SHA='3732459dda85e3ecc78f69894043f1779290b1a64b93148f0fb588eb3668d1c9'
+MEMBER='Cented-Mint/data/pump.csv.gz'; LO=1792097304; HI=1792108800
+USD=57.75; VENUE=.0125; SLIP=.0025; NETWORK=.00013
+B=1000.; SD=(.75,37.5); AXES=['fixed','entry','exit','token','hold','size','execution','wait']
+# Each closed episode has ex-ante support from the last 5 archived seconds. Only top 4 stable-hash candidates.
+def mintkey(t,m): return (hashlib.sha256(f'20261219/G1/{t}/{m}'.encode()).digest(),m)
+@dataclass(frozen=True)
+class Z:
+ status:str; q:float; pnl:float; ati:str=''
+ def stress(self): return -self.q if self.status=='unknown' else self.pnl
+def value(q,x,p,X,P,ideal):
+ if ideal: return q*(P/p-1.)
+ # Virtual constant product using input and output staged reserves; conservative slip on both legs.
+ val=(q/USD-NETWORK)/(1+VENUE)
+ tok=(x/p)*val/(x+val)*(1-SLIP)
+ got=X*tok/(X/P+tok)*(1-VENUE)*(1-SLIP)-NETWORK
+ return max(0.,got*USD)-q
+def read(zp):
+ h=hashlib.sha256()
+ with open(zp,'rb') as f:
+  for b in iter(lambda:f.read(1<<20),b''): h.update(b)
+ assert h.hexdigest()==SOURCE_SHA,'wrong ZIP'
+ tape=defaultdict(dict); bytime=defaultdict(set); raw=valid=0
+ with zipfile.ZipFile(zp) as z, z.open(MEMBER) as f, gzip.open(f,'rt') as s:
+  for r in csv.DictReader(s):
+   raw+=1; t=int(r['ts'])
+   if not LO<=t<HI: continue
+   try:x=float(r['reserve_sol']);p=float(r['price_sol'])
+   except (ValueError,TypeError):continue
+   if x<=0 or p<=0 or not math.isfinite(x+p):continue
+   m=r['mint']; bytime[t].add(m); valid+=1
+   # Count every same-second row. No within-second order assumed: only singleton buckets price a leg.
+   a=tape[m].get(t)
+   if a: a[2]+=1
+   else: tape[m][t]=[x,p,1]
+ return tape,bytime,raw,valid
+
+def run(zp):
+ tape,bytime,nraw,nvalid=read(zp);cohorts=[]
+ for t in range((LO+5+59)//60*60,HI-31,60):
+  ms=sorted(set.union(set(),*(bytime[s] for s in range(t-5,t))),key=lambda m:mintkey(t,m))
+  if ms:cohorts.append((t,ms[:4],len(ms)))
+ def quotes(m,a,b):return [(s,tape[m][s][0],tape[m][s][1]) for s in range(a,b+1) if s in tape[m] and tape[m][s][2]==1]
+ def trade(m,t,q,h=5,mode='first',ideal=False,extra=0.):
+  e=quotes(m,t+2,t+3)
+  if not e:return Z('no_entry',q,0.)
+  se,x,p=e[0]; o=quotes(m,se+h+1,se+h+4)
+  if not o:return Z('unknown',q,0.)
+  z=[(value(q,x,p,X,P,ideal)-q*extra,ss) for ss,X,P in o]
+  v,st=z[0] if mode=='first' else max(z,key=lambda k:k[0])
+  return Z('priced',q,v)
+ def options(ax,t,ms,q,extra):
+  m=ms[0]
+  if ax=='entry':return [trade(m,t+dt,q,extra=extra) for dt in (0,2,4,6)]
+  if ax=='token':return [trade(n,t,q,extra=extra) for n in ms]
+  if ax=='exit':return [trade(m,t,q,mode='best',extra=extra)]
+  if ax=='hold':return [trade(m,t,q,h=h,extra=extra) for h in (1,3,5,7,10,15)]
+  if ax=='size':return [trade(m,t,q,extra=extra),trade(m,t,SD[1] if q==SD[0] else SD[0],extra=extra)]
+  if ax=='execution':return [trade(m,t,q,ideal=True,extra=extra)]
+  if ax=='wait':return [Z('wait',0,0.)]
+  return [trade(m,t,q,extra=extra)]
+ out={'protocol':'G1-single-axis-archive-v2-fee-parity','sha256_zip':SOURCE_SHA,'member':MEMBER,'source_interval':[LO,HI],'raw':nraw,'valid_rows_in_interval':nvalid,'cohorts':len(cohorts),'eligible_snapshots_with_4':sum(n>=4 for t,ms,n in cohorts),'universe_sizes':[min(n for _,_,n in cohorts),median(n for _,_,n in cohorts),max(n for _,_,n in cohorts)],'strict_real_executions':0,'scenarios':{}}
+ for q in SD:
+  for extra in (0.,.02):
+   stats={}; account={}; baseline=None
+   for ax in AXES:
+    episode=[];cash=B;locked=0.; atcs=Counter(); peak=B; dd=0.; resolved=0.; blocked=0
+    for t,ms,_ in cohorts:
+     opts=options(ax,t,ms,q,extra)
+     # fixed local objective, first choice on tie. No oracle over future bankroll or later cohorts.
+     sel=max(opts,key=lambda z:z.stress());episode.append(sel)
+     if locked:blocked+=1;continue
+     feasible=[z for z in opts if z.q<=cash]
+     if not feasible:blocked+=1;continue
+     a=max(feasible,key=lambda z:z.stress());atcs[a.status]+=1
+     if a.status=='priced':cash+=a.pnl;resolved+=a.pnl
+     if a.status=='unknown':locked=a.q;cash-=a.q
+     peak=max(peak,cash);dd=max(dd,(peak-cash)/peak)
+    wins=[a.stress() for a in episode]
+    if baseline is None: baseline=wins
+    diffs=[v-b for v,b in zip(wins,baseline)]
+    stats[ax]={'single_window_sum_stress_usd':sum(wins),'mean_stress_usd':sum(wins)/len(wins),'changed_v_fixed':sum(abs(v)>1e-10 for v in diffs),'paired_mean_gain_usd':sum(diffs)/len(diffs),'counts':dict(Counter(a.status for a in episode)),'selected_min_lot':sum(a.q==min(SD) for a in episode),'selected_max_lot':sum(a.q==max(SD) for a in episode)}
+    account[ax]={'start':B,'cash_and_stress_equity_end':cash,'locked_cost_basis':locked,'priced_pnl':resolved,'counts':dict(atcs),'blocked_count':blocked,'max_stress_dd':dd}
+    assert math.isclose(cash,B+resolved-locked,abs_tol=1e-8)
+    if ax in ['entry','exit','token','hold','size','execution']: assert all(d>=-1e-10 for d in diffs),('nonmonotone window bound',ax,min(diffs))
+   assert stats['execution']['counts']==stats['fixed']['counts'] and account['wait']['cash_and_stress_equity_end']==B
+   out['scenarios'][f'q={q};extra={extra}']={'matched_independent_episodes_not_a_portfolio':stats,'single_funded_account':account}
+ return out
+if __name__=='__main__':
+ p=argparse.ArgumentParser();p.add_argument('zip');p.add_argument('--out',required=True);a=p.parse_args()
+ result=run(a.zip);Path(a.out).write_text(json.dumps(result,indent=2,sort_keys=True)+'\n');print(result['cohorts'],result['valid_rows_in_interval'])

@@ -1,0 +1,254 @@
+{
+  "00014": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00014.parquet",
+    "bytes": 349075509,
+    "sha256": "7e177f81732948ff8adcf07c6c762710fb39c154644f18834ec52ec925b51dd9",
+    "fields": [
+      "id",
+      "mint",
+      "tx_signature",
+      "event_time",
+      "seconds_since_launch",
+      "is_buy",
+      "sol_amount",
+      "token_amount",
+      "user_wallet",
+      "v_tokens_bonding_curve",
+      "v_sol_bonding_curve",
+      "market_cap_sol",
+      "price_sol",
+      "curve_pct_depleted",
+      "source"
+    ],
+    "time": "event_time",
+    "rows_start_end_mints": [
+      1966080,
+      "2026-07-09 10:43:44.902407+00:00",
+      "2026-07-10 18:39:58.579746+00:00",
+      23770
+    ]
+  },
+  "00016": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00016.parquet",
+    "bytes": 344312587,
+    "sha256": "db90859dbd371141a6e8c2f673d478462ef79da2ace6a1bcfa6fa06e91c2a9a0",
+    "fields": [
+      "id",
+      "mint",
+      "tx_signature",
+      "event_time",
+      "seconds_since_launch",
+      "is_buy",
+      "sol_amount",
+      "token_amount",
+      "user_wallet",
+      "v_tokens_bonding_curve",
+      "v_sol_bonding_curve",
+      "market_cap_sol",
+      "price_sol",
+      "curve_pct_depleted",
+      "source"
+    ],
+    "time": "event_time",
+    "rows_start_end_mints": [
+      1966080,
+      "2026-07-13 10:20:14.799795+00:00",
+      "2026-07-14 13:21:20.371612+00:00",
+      20109
+    ]
+  },
+  "00017": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00017.parquet",
+    "bytes": 27991939,
+    "sha256": "3e48808f2ee97c7238af48446ef1ee2028b93fed58f11715dce6ef5a15fbe580",
+    "fields": [
+      "id",
+      "mint",
+      "tx_signature",
+      "event_time",
+      "seconds_since_launch",
+      "is_buy",
+      "sol_amount",
+      "token_amount",
+      "user_wallet",
+      "v_tokens_bonding_curve",
+      "v_sol_bonding_curve",
+      "market_cap_sol",
+      "price_sol",
+      "curve_pct_depleted",
+      "source"
+    ],
+    "time": "event_time",
+    "rows_start_end_mints": [
+      158405,
+      "2026-07-14 13:18:52.774500+00:00",
+      "2026-07-14 15:02:54.115887+00:00",
+      1837
+    ]
+  },
+  "00015": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_Memecoin_Corpus/resolve/main/trades/trades-00015.parquet",
+    "bytes": 347986099,
+    "sha256": "d3b144b5cfea6046bfb9be5b940500406f0a05524af630365bd9523149f2238d",
+    "fields": [
+      "id",
+      "mint",
+      "tx_signature",
+      "event_time",
+      "seconds_since_launch",
+      "is_buy",
+      "sol_amount",
+      "token_amount",
+      "user_wallet",
+      "v_tokens_bonding_curve",
+      "v_sol_bonding_curve",
+      "market_cap_sol",
+      "price_sol",
+      "curve_pct_depleted",
+      "source"
+    ],
+    "time": "event_time",
+    "rows_start_end_mints": [
+      1966080,
+      "2026-07-10 14:53:44.588702+00:00",
+      "2026-07-13 22:42:28.193581+00:00",
+      21712
+    ]
+  },
+  "oct": {
+    "url": "https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample/resolve/main/data/pumpdata-2026-10-15-00003-of-00004.parquet",
+    "bytes": 232135962,
+    "sha256": "72415200d146b7b0040097f9924c319d56ce80ce405c5266d4d64c25e5eb1052",
+    "fields": [
+      "block_time",
+      "ts",
+      "event_ts",
+      "slot",
+      "idx",
+      "seq",
+      "venue",
+      "venue_code",
+      "failed",
+      "mint",
+      "pool",
+      "migration_pool",
+      "mayhem",
+      "token_2022",
+      "wallet",
+      "side",
+      "sol_lamports",
+      "token_amount",
+      "quote_mint",
+      "quote_amount",
+      "r1",
+      "r2",
+      "r3",
+      "quote_virtual_reserves",
+      "quote_real_reserves",
+      "pool_base_mint",
+      "pool_quote_mint",
+      "fee_lamports",
+      "tip_lamports",
+      "compute_units",
+      "multi_hop",
+      "error",
+      "epoch"
+    ],
+    "time": "ts",
+    "rows_start_end_mints": [
+      7015687,
+      1792097303,
+      1792108799,
+      18409
+    ]
+  },
+  "v2": {
+    "url": "https://huggingface.co/datasets/Slinky21/Pumpfun_v2_dataset/resolve/main/p01_2026-08_to_2026-11/2026-10_d01-12/trade/trade_20261007T152955.parquet",
+    "bytes": 322625051,
+    "sha256": "5fdb8819789c924dd1fecd9fbaa2743e559ffb546fa311a4817a0e3cd247a786",
+    "fields": [
+      "block_time",
+      "slot",
+      "tx_index",
+      "signature",
+      "payload_hash",
+      "mint",
+      "trade_user",
+      "creator",
+      "is_buy",
+      "ix_name",
+      "sol_amount",
+      "token_amount",
+      "virtual_sol_reserves",
+      "virtual_token_reserves",
+      "real_sol_reserves",
+      "real_token_reserves",
+      "fee",
+      "fee_basis_points",
+      "fee_recipient",
+      "creator_fee",
+      "creator_fee_basis_points",
+      "track_volume",
+      "total_unclaimed_tokens",
+      "total_claimed_tokens",
+      "current_sol_volume",
+      "last_update_timestamp",
+      "event_ts",
+      "ingested_at",
+      "source_topic"
+    ],
+    "time": "block_time",
+    "rows_start_end_mints": [
+      1935015,
+      "2026-10-07 03:29:25+00:00",
+      "2026-10-07 15:29:55+00:00",
+      33803
+    ]
+  },
+  "swap": {
+    "url": "https://huggingface.co/datasets/biznus1/pumpswap-historical-trades/resolve/main/pumpswap_sample_1hr.parquet",
+    "bytes": 3214946,
+    "sha256": "81fbcb297c4f0c66ebd510ad52ee880006743263c1f67797fe26538d478f47f7",
+    "fields": [
+      "timestamp",
+      "mint",
+      "is_buy",
+      "sol_amount",
+      "mcap_usd",
+      "slot",
+      "tx_index"
+    ],
+    "time": "timestamp",
+    "rows_start_end_mints": [
+      121123,
+      "2025-08-13 15:00:00.000007",
+      "2025-08-13 15:59:59.001375",
+      2400
+    ]
+  },
+  "cpi": {
+    "url": "https://huggingface.co/datasets/DataStore/pumpswap-amm-historical-data-sample/resolve/main/pump_swap_cpi_event.parquet",
+    "bytes": 316092,
+    "sha256": "3a026fdaa1cb3e34f7b135bc4e202253eebeca37215254622be22ac9fa1418c5",
+    "fields": [
+      "ts",
+      "slot",
+      "tx_index",
+      "ix_path",
+      "sig",
+      "r",
+      "program_id",
+      "decoder_revision",
+      "program",
+      "event_authority",
+      "remaining",
+      "data"
+    ],
+    "time": "ts",
+    "rows_start_end_mints": [
+      1000,
+      "2026-06-10 09:38:33+00:00",
+      "2026-06-10 09:38:48+00:00"
+    ]
+  }
+}

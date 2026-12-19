@@ -1,0 +1,32 @@
+{
+  "schema": "meme.marathon.structure.calendar.v3",
+  "source_sha": "17952e1601decdc43aa4a7c1718471f2ad2bcf17bc2ce4f41b96ed277dc6be2e",
+  "folds_utc": ["2026-07-10", "2026-07-13", "2026-07-14"],
+  "train_selection": "earlier whole July UTC dates only, require deadline earlier than next date when a label is used; here thresholds use features only",
+  "test_selection": "full recorded fixed fold period per day, with new $20 account per fold; upstream archive coverage not represented as full-day availability",
+  "signal_mechanisms": ["S01","S02","S03","S04","S05","S06","S07","S08","S09","S10","S11","S12"],
+  "signal_explanation": "first twelve in manifest order from sparse_protocol; deliberately no best-of-October selection",
+  "min_support": 100,
+  "quantile": 0.8,
+  "matched_paths_per_policy_fold": 50,
+  "seed": 99331,
+  "comparability": "sample the same predispatch number of triggers within equal predecision strata; dispatch each random sample with the same mechanism as candidate, preserve final attempts separately",
+  "calendar_fold_summary": "sum per-day free cash contrasts vs WAIT and median matched random, report every day separately; no inference on three reused development days and no release",
+  "clock_policy": "archive decision second; ties are handled explicitly without selecting one token by alphabetical address except in unthrottled anchor, where frozen harness archival ordering remains diagnostic",
+  "dispatch_policies": {
+    "anchor": "No new throttle; control anchor",
+    "cooldown_8": "A first accepted trigger starts eight archive seconds of refractory time, preventing overlapping bursts",
+    "cooldown_depth": "Effective clock budget becomes longer for shallower last-known virtual reserves: 4 seconds above the July reference depth; 12 seconds below it",
+    "skip_events_4": "An accepted trigger imposes a four-qualified-observation refractory interval independent of elapsed seconds",
+    "ties_wait": "If multiple triggers share the same archive second, abstain on that ambiguous second",
+    "confirm_two": "A unique trigger confirms only if a distinct previously observed trigger was no more than 12 seconds before",
+    "episode_start": "Admit only at start of a trigger episode, defined by at least 15 seconds since last observed trigger",
+    "bucket_10": "At most one accepted trigger per ten-second UTC-aligned bucket; discard any tied attempt second",
+    "rolling_two20": "At most two accepted triggers in a trailing 20-second interval, independent of global UTC boundaries",
+    "pulse_pause": "After observing two or more triggers in a simultaneous archive second, skip it and subsequent nine seconds",
+    "burst_veto": "Abstain when at least three earlier raw triggers occurred in the prior 10 seconds, as a crowding safety check",
+    "alternating_demand": "Admit only every other uniquely timestamped raw trigger; diagnostic fixed decimation rather than an alpha claim"
+  },
+  "asset_and_fills": "identical archive proxy execution, cash lock, all costs and ambiguity treatment as structure runner; no changed market orders or access guarantees",
+  "counting": "144 policy recipes; prior signal mechanisms reused, 11 new candidate dispatch ideas plus anchor, 3 date folds per recipe not independent hypotheses"
+}

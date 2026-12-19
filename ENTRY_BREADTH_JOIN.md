@@ -1,0 +1,3 @@
+# BR-01 transaction identity before first P&L
+
+Trade and txmeta block_time fields do not have the same timing convention. Raw timestamps are exactly equal for none of the 107360 unique-by-first-seen, non-null slot/index joins in the schema-only diagnostic; txmeta wall times can be fractional and later. Signature+slot+tx_index identify the transaction. Require all three and one event+one trade instruction+CPI; use max(ceil(txmeta.block_time), trade availability) as the earliest timestamp of the quote witness. If no such match exists the mint is not SOL-certified. No processing of August returns preceded this clarification.

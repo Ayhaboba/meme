@@ -1,0 +1,174 @@
+{
+  "20": {
+    "totals": {
+      "fills": 30,
+      "adaptive": -5.439741927726211,
+      "FULL": -4.5043674266016875,
+      "ADD": -2.093709522435406,
+      "PARTIAL_SELL": -5.154291620268967,
+      "matched": 25,
+      "matched_net": -2.1221859937346563,
+      "recovery30": 3.87191970115785
+    },
+    "missing": [
+      {
+        "mint": "DFy2vrB75uVkFPna7LAj24EiE7v3kXKjaqETGRGiMtDs",
+        "buy": 1791349376,
+        "size": 1.0,
+        "due": 1791349390,
+        "end": 1791349393,
+        "last": 1791349385,
+        "next_swap": 1791349398,
+        "delay": 5,
+        "proceeds": 0.831230329066997
+      },
+      {
+        "mint": "7MACa1qXUpBVk1rs66bszr8jkV3Jh6Js2uiMNaJvpump",
+        "buy": 1791358349,
+        "size": 1.0,
+        "due": 1791358359,
+        "end": 1791358362,
+        "last": 1791358349,
+        "next_swap": 1791358399,
+        "delay": 37,
+        "proceeds": 0.9644737056288569
+      },
+      {
+        "mint": "S796dfFZWPLP16ALSYUV8STv6Cv4Qfy9DUa57z5cVqi",
+        "buy": 1791361301,
+        "size": 1.0,
+        "due": 1791361310,
+        "end": 1791361313,
+        "last": 1791361303,
+        "next_swap": 1791361314,
+        "delay": 1,
+        "proceeds": 0.9249338644177412
+      },
+      {
+        "mint": "2PMfeDxndvTKgizpu5gGGTYAsJePmXCiVrGhPdrtJ2sn",
+        "buy": 1791367317,
+        "size": 1.0,
+        "due": 1791367325,
+        "end": 1791367328,
+        "last": 1791367317,
+        "next_swap": 1791367356,
+        "delay": 28,
+        "proceeds": 1.0203437026536486
+      },
+      {
+        "mint": "AD2vVnMXi2ZHQXkZyMmkmUADQCJ1PRxfVnjxVFp9pump",
+        "buy": 1791372609,
+        "size": 1.0,
+        "due": 1791372618,
+        "end": 1791372621,
+        "last": 1791372615,
+        "next_swap": 1791372622,
+        "delay": 1,
+        "proceeds": 0.9166860463473272
+      },
+      {
+        "mint": "FYx1pP2RZp3LBeAu9pn4iVdbvwKKpxPsfbEyE4opump",
+        "buy": 1791382879,
+        "size": 0.5,
+        "due": 1791382883,
+        "end": 1791382886,
+        "last": 1791382882,
+        "next_swap": 1791382887,
+        "delay": 1,
+        "proceeds": 0.17872575867213603
+      }
+    ],
+    "random_mean": -3.845232669585528,
+    "random_p05_p95": [
+      -6.054732555377173,
+      -1.6436453641713222
+    ],
+    "fraction_random_better": 0.114
+  },
+  "100": {
+    "totals": {
+      "fills": 54,
+      "adaptive": -5.9161993623567986,
+      "FULL": -23.06566457254298,
+      "ADD": -13.504433090251192,
+      "PARTIAL_SELL": -22.386670418228586,
+      "matched": 34,
+      "matched_net": -5.355387328603804,
+      "recovery30": 8.978537381595437
+    },
+    "missing": [
+      {
+        "mint": "DFy2vrB75uVkFPna7LAj24EiE7v3kXKjaqETGRGiMtDs",
+        "buy": 1791349376,
+        "size": 2.5,
+        "due": 1791349392,
+        "end": 1791349395,
+        "last": 1791349385,
+        "next_swap": 1791349398,
+        "delay": 3,
+        "proceeds": 2.096823605467806
+      },
+      {
+        "mint": "Goo4TNtddyMWWwJDSaCv1yGNxJmTyUV8iSeLXjKwpump",
+        "buy": 1791354994,
+        "size": 2.5,
+        "due": 1791355007,
+        "end": 1791355010,
+        "last": 1791355006,
+        "next_swap": 1791355011,
+        "delay": 1,
+        "proceeds": 0.9573609972598833
+      },
+      {
+        "mint": "GG838VyrRQdGYCr2oUeytvWKgewAnbcUTzaCFhMCpump",
+        "buy": 1791358123,
+        "size": 2.5,
+        "due": 1791358124,
+        "end": 1791358127,
+        "last": 1791358123,
+        "next_swap": 1791358131,
+        "delay": 4,
+        "proceeds": 2.4262565475793467
+      },
+      {
+        "mint": "GVZvo3NbbMmSzAo4kJH2bvTpuEfKaJTyMECepRXvpump",
+        "buy": 1791377518,
+        "size": 2.5,
+        "due": 1791377555,
+        "end": 1791377558,
+        "last": 1791377550,
+        "next_swap": null,
+        "delay": null,
+        "proceeds": null
+      },
+      {
+        "mint": "FvfX6xmM8UPmbmQJaFpDfuz5kqnbe2pB75c4xdKLpump",
+        "buy": 1791378119,
+        "size": 2.5,
+        "due": 1791378129,
+        "end": 1791378132,
+        "last": 1791378128,
+        "next_swap": 1791378133,
+        "delay": 1,
+        "proceeds": 2.700063413155229
+      },
+      {
+        "mint": "9YsVJftyAGemGyBBHB5mrJwLTwXyay2XPWhoPtspump",
+        "buy": 1791381786,
+        "size": 2.5,
+        "due": 1791381796,
+        "end": 1791381799,
+        "last": 1791381795,
+        "next_swap": 1791381800,
+        "delay": 1,
+        "proceeds": 0.7980328181331723
+      }
+    ],
+    "random_mean": -5.148350310222945,
+    "random_p05_p95": [
+      -10.108545454717937,
+      0.06555844999771966
+    ],
+    "fraction_random_better": 0.516
+  }
+}

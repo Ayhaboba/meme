@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const box=vm.createContext({URL});
+vm.runInContext(fs.readFileSync(__dirname+'/extension/common.js','utf8')+
+  '\nthis.methods={pairOf,key32,isFresh};',box);
+const {pairOf,key32,isFresh}=box.methods;
+const pair='F9pY3YEQAkZwqPf7rymEgE9RWXcwtseQuBcc8Fwmpump';
+const mint='So11111111111111111111111111111111111111112';
+assert(key32(pair)); assert(key32(mint)); assert(!key32('2'.repeat(32)));
+assert.equal(pairOf('https://axiom.trade/t/'+pair+'?chain=sol'),pair);
+assert.equal(pairOf('https://axiom.trade/token/'+mint+'?chain=sol'),mint);
+assert.equal(pairOf('https://axiom.trade/token/'+mint+'?chain=base'),null);
+assert.equal(pairOf('https://axiom.trade/t/'+pair+'?chain=bnb'),null);
+assert.equal(pairOf('https://axiom.trade/t/'+pair+'?chain=sol&chain=bnb'),null);
+assert.equal(pairOf('https://axiom.trade.invalid/t/'+pair),null);
+assert.equal(pairOf('http://axiom.trade/t/'+pair),null);
+assert.equal(pairOf('https://axiom.trade/'),null);
+assert(!isFresh(150,10,100)); assert(!isFresh(20,10,100)); assert(isFresh(92,10,100));
+console.log('Route closure, unsupported chain, valid base58 and local clock freshness checks passed');
