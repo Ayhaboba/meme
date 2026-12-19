@@ -8,3 +8,4 @@ data/
 signals.csv.gz
 capture_*
 *.log
+raw/
