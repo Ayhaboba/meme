@@ -53,6 +53,10 @@ def main():
         content=json.loads(feed.snapshot)
         content.update(fixture(monitor.agents))
         preview=json.dumps(content,allow_nan=False).encode()
+    from research.live_research_models import ResearchModels
+    research=ResearchModels.load()
+    research_models=json.dumps(dict(archive=research.archive_example(),live=research.evaluate()),
+                              ensure_ascii=False,allow_nan=False).encode()
     root=ROOT/'reports'
     examples=gzip.decompress((root/'examples.json.gz').read_bytes())
     summary=(root/'results.json').read_bytes()
@@ -81,6 +85,7 @@ def main():
             elif self.path=='/':content=html
             elif self.path=='/examples':content=examples
             elif self.path=='/results':content=summary
+            elif self.path=='/research-models':content=research_models
             elif self.path=='/live':content=feed.snapshot if args.live else (preview or b'null')
             else:return self.send_error(404)
             self.send_response(200)

@@ -72,6 +72,15 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 .comparebox summary{cursor:pointer;color:var(--lime)}
 .comparebox code{overflow-wrap:anywhere}
 #lastAttempt{overflow-wrap:anywhere}
+.research-models{margin-top:13px;border-top:1px solid #35443a;padding-top:10px}
+.research-models h3{margin-bottom:6px}
+.research-models p{margin-bottom:7px}
+.research-models .model-card .reading{display:block;color:var(--lime);font-weight:750;font-size:21px;margin-top:3px}
+.research-models .model-card .metric-caption{display:block;color:#cad2cb;font-size:11px;margin-top:3px}
+.research-models .model-card .model-explain{line-height:1.55}
+#archive-models-host .comparebox{margin:8px 0}
+#archive-models-host .research-models{margin-top:0;border-top:1px solid #2e3830}
+
 nav button#models-jump{color:var(--lime)}
 @media(max-width:720px){.plot-compare.split{grid-template-columns:minmax(0,1fr)}.plot-compare.split #chartarea .graph{min-height:210px!important}}
 @media(max-width:460px){.model-card dl div{display:grid;gap:0;justify-content:stretch}.model-card dd{text-align:left}.comparebox{padding:9px}nav{gap:14px}}
@@ -92,7 +101,7 @@ nav button#models-jump{color:var(--lime)}
 <aside id="model-compare" class="comparebox" hidden aria-labelledby="compare-title">
 <div class="eyebrow" id="compare-kicker">Общий снимок · отдельные веса</div>
 <h2 id="compare-title">Сравнение прогнозов</h2>
-<p class="splitnote" id="compare-status"></p><p id="compare-detail"></p>
+<p class="splitnote" id="compare-status"></p><p id="compare-detail"></p><div id="live-models-host"></div>
 <div id="compare-data" hidden>
 <div class="compare-options"><label>Горизонт <select id="compare-horizon" aria-label="Горизонт сравнения"></select></label><label>Уровень лота <select id="compare-lot" aria-label="Уровень лота"><option value="0">Нижний</option><option value="1" selected>Средний</option><option value="2">Верхний</option></select></label></div>
 <div class="model-cards" id="model-cards"></div>
@@ -102,8 +111,8 @@ nav button#models-jump{color:var(--lime)}
 <p>Для потока выбери mint пары Pump.fun/SOL до миграции. Первого обмена недостаточно: расчёту нужна независимая финализированная проверка котировки до закрытия секунды. PumpSwap здесь только для графика.</p>
 <p style="margin-top:6px">Проверить без RPC: <code>bash run.sh --preview-models --port 8766</code>. Используются настоящие веса и синтетический поток; заявок и настроек счёта нет.</p>
 <p style="margin-top:6px">Горизонт отсчитывается от модельного входа. Прогноз доходности и P(плюса) не являются P(исполнения). Риск — модельная вероятность просадки позиции на 10% до выхода. H03 и другие архивные эксперименты не подключены к этому потоку.</p>
-</details></aside></div>
-<div hidden id="forecastarea"><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
+</details></aside><div id="archive-models-host" hidden></div></div>
+<div hidden id="forecastarea"><p style="margin-top:12px">Ниже — старый прогноз выбранной сделки. Он не использует архивный снимок из сравнения выше.</p><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
 <aside class="panel pad watch">
 <svg class="mesh" id="mesh" viewBox="0 0 290 160" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eyebrow">Мониторинг модели</div><h2 id="model">Cented</h2><span id="token"></span><div class="line"><strong id="action"></strong><small id="age"></small></div><div id="why"></div><div class="mode pill" id="modelmode"><i data-icon="wave"></i>Автоматический вход и выход</div><div class="activity" id="activity"></div><div class="notice" id="notice"></div></aside>
 <div style="min-width:0"><section class="feed panel" id="feed"><div class="row feedhead"><h2>Лента событий</h2><select id="orders"></select><div class="tabs flat"><button id="archive">История</button><button id="stream" disabled>Поток</button></div></div><div class="scroll"><table><thead><tr><th>Сигнал UTC</th><th>Объём</th><th>План</th><th>Вход</th><th>Конец попытки</th><th>Удержание</th><th>Статус</th><th>PnL / стресс</th></tr></thead><tbody id="rows"></tbody></table></div></section></div>
@@ -250,8 +259,37 @@ const rejectionNames={
  receipt_bucket_mismatch:'Другая секунда получения', untrusted_transport:'Неподтверждённый транспорт',
  no_slot:'Отсутствует слот', proof_worker_failure:'Ошибка проверки'
 };
-let activePane=null;
+let activePane=null,researchOutputs=null;
 const percentOrDash=v=>Number.isFinite(v)?pc(v):'—';
+function showResearchModels({isLive,preview=false}){
+ const host=$(isLive?'live-models-host':'archive-models-host');
+ const rows=(isLive&&!preview?researchOutputs?.live:researchOutputs?.archive)||{};
+ const block=document.createElement('section');block.className='research-models'+(isLive?'':' comparebox');
+ function add(parent,tag,value,cls){
+  const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=value;parent.append(n);return n;
+ }
+ add(block,'h3','AdaBoost.R2 и OLS');
+ add(block,'p',isLive&&!preview?'Исследовательские прогнозы · только просмотр. Рабочие демомодели ниже.':'Архивный повтор · обе модели на одном входном снимке. Другой лот и другая целевая величина.');
+ if(!isLive||preview){
+  add(block,'p','15 октября 2026 UTC · отдельный снимок, не график выбранной сделки.');
+ }
+ const cards=add(block,'div','','model-cards');
+ for(const [key,name] of [['ada_r2','AdaBoost.R2'],['ols','OLS']]){
+  const m=rows[key],ok=m?.state==='ok'&&Number.isFinite(m.prediction),card=add(cards,'article','','model-card');
+  add(card,'h3',name);
+  add(card,'span',ok?'Архивный расчёт':'Нет прогноза','role');
+  if(m)addTerms(card,m);
+  const number=ok?(m.unit==='probability'?pc(m.prediction):usd(m.prediction)):'—';
+  add(card,'strong',number,'reading'+(ok&&m.unit==='usd'&&m.prediction<0?' red':''));
+  if(m?.metric_label)add(card,'span',m.metric_label,'metric-caption');
+  if(ok&&m.target_label)add(card,'small',m.target_label,'model-explain');
+  if(!ok)add(card,'small',m?.reason||'Данные модели недоступны.','model-explain');
+ }
+ host.replaceChildren(block);
+ function addTerms(card,m){
+  if(Number.isFinite(m.horizon_s)&&Number.isFinite(m.lot_usd))add(card,'small',m.horizon_s+' с от входа · лот '+money2(m.lot_usd));
+ }
+}
 function renderCompare(){
  if(!live)return;
  const frame=L.comparison?.mint===L.focus?L.comparison:null, sample=!!L.preview_models, gate=L.diagnostics?.curve_quote_gate;
@@ -287,12 +325,13 @@ function renderCompare(){
 }
 function showPane(){
  const compare=live&&activePane!==false, detail=!live&&activePane===true, open=compare||detail;
- $('model-compare').hidden=!compare;$('forecastarea').hidden=!detail;
- $('plot-compare').classList.toggle('split',compare);
- $('forecast-label').textContent=live?'Модели':'Прогноз сделки';
+ $('model-compare').hidden=!compare;$('forecastarea').hidden=!detail;$('archive-models-host').hidden=!detail;
+ $('plot-compare').classList.toggle('split',compare||detail);
+ $('forecast-label').textContent='Прогноз';
  $('market').className=open?'':'active';$('forecast').className=open?'active':'';
  $('forecast').setAttribute('aria-pressed',String(open));
  $('market').setAttribute('aria-pressed',String(!open));
+ if(compare||detail)showResearchModels({isLive:live,preview:!!L?.preview_models});
  renderCompare();draw();
 }
 $('compare-horizon').onchange=renderCompare;
@@ -320,16 +359,16 @@ $('reverse').innerHTML=R.holdout.reverse.map((r,i)=>'<tr><td>'+['3–5','5–10'
 $('window').innerHTML=[1,3,5,7,10,15,30,60].map(i=>'<option value="'+i+'">'+i+' с</option>').join('');$('window').value=10;$('window').onchange=reverse;
 $('orders').onchange=e=>pick(+e.target.value);$('slider').oninput=decision;$('rows').onclick=e=>{let tr=e.target.closest('[data-i]');if(!live&&tr)pick(+tr.dataset.i)};
 $('archive').onclick=()=>{live=false;activePane=null;render()};$('stream').onclick=()=>{live=true;activePane=null;render()};new ResizeObserver(draw).observe($('chart'));
-async function main(){[R,A,L]=await Promise.all(['/results','/examples','/live'].map(get));live=!!L?.summary;render();reverse();
+async function main(){[R,A,L,researchOutputs]=await Promise.all(['/results','/examples','/live'].map(get).concat(get('/research-models').catch(()=>null)));live=!!L?.summary;render();reverse();
 let v=R.holdout.same_entries;$('comparison').textContent='Адаптивно '+usd(v.adaptive)+' · По плану '+usd(v.initial)+' · 5 с '+usd(v.fixed5)+' · 10 с '+usd(v.fixed10)+' · Oracle 15 с '+usd(v.oracle15);
 if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}},1000)}}
 main().catch(e=>$('empty').textContent=e.message);
 
-$('home').onclick=()=>scrollTo(0,0);$('models-jump').onclick=()=>{activePane=true;showPane();$(live?'model-compare':'forecastarea').scrollIntoView({block:'start'})};$('journal').onclick=()=>$('feed').scrollIntoView();$('help').onclick=()=>{live=false;render();$('research').scrollIntoView()};
+$('home').onclick=()=>scrollTo(0,0);$('models-jump').onclick=()=>{activePane=true;showPane();$(live?'model-compare':'archive-models-host').scrollIntoView({block:'start'})};$('journal').onclick=()=>$('feed').scrollIntoView();$('help').onclick=()=>{live=false;render();$('research').scrollIntoView()};
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 $('pause').innerHTML=icon('pause');$('pause').onclick=()=>{frozen=!frozen;$('pause').textContent=frozen?'▶':'Ⅱ';$('pause').title=frozen?'Возобновить экран':'Заморозить экран'};
 $('market').onclick=()=>{activePane=false;showPane()};
-$('forecast').onclick=()=>{activePane=true;showPane()};
+$('forecast').onclick=()=>{activePane=true;showPane();if(innerWidth<=720)$(live?'model-compare':'archive-models-host').scrollIntoView({block:'start'})};
 $('ranges').onclick=e=>{if(!e.target.dataset.s)return;span=0;right=null;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';draw()};
 const fields=[
  ['profile','Профиль модели','Набор обученных весов. Переключение показывает отдельный счёт и не закрывает позиции.'],
