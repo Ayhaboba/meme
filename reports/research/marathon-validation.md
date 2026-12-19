@@ -56,3 +56,42 @@ python3 -B -m unittest -v research.marathon_validation.test_public_proof
 # Real bounded public observation; will not reproduce the same mints/market history:
 python3 -B -m research.marathon_validation.public_proof --out /tmp/quote-proof-aggregate.json
 ```
+
+
+## Separate live protocol: active-mint pre-window, then fixed-mint observation
+
+Protocol bound before futures (`5e4e91b`, SHA-256 `b920799ed0fdb51be3cc516e4547696edd1eef774bca2babfecc7f94dfc06b0d`). One official public confirmed logs subscription to Pump. The 10 s discovery pre-window selected the first two mints each reaching at least two unambiguous decoder-observed transactions. Their selection did not use price, return, trade size, or success of the later native-SOL proof. The two mints stayed fixed in the separate 30 s target evaluation window. Their records were filtered within the same transport, not from separately sampled providers. One outstanding HTTP lookup maximum, minimum 1.0 seconds between starts, at most 30 finalized transaction lookups, fixed nominal retry offsets at .05/2.4/8 seconds and fixed 1/3/10 second deadlines. The probe timestamps on the receipt loop, after current decoding, in the proof worker after exact-match verification, and on return to the loop. It is not the shipped one-second model gate.
+
+- Discovery started **2026-12-19 05:19:17 UTC**: 3,329 notifications; 1,805 errored, 1,246 without a decoder candidate, and 278 unambiguous decoded transactions across 38 mints. Evaluation ended early after **22.66 s** with `ConnectionClosedError`. Of 7,488 notifications, 4,387 errored, 2,587 did not yield a decoder candidate, 1 was ambiguous/incomplete, and 513 had an unambiguous decoded transaction. Some notifications include multiple rows: 515 current-format decoded rows, three additional recognized trade discriminator rows had zero amount/reserve. Modern markers `BuyV2`, `SellV2`, `BuyExactQuoteInV2` and legacy variants all occurred; those names do **not** themselves prove amount, venue freshness or denomination. Decoder shape diagnostic found 515 extended native/zero-quote rows; native asset is not admitted from a zero field alone.
+- The frozen mints had **23 and 91** eligible sequences, of which five each were sampled by fixed spacing and per-mint cap. All 10 were decoded by 1 second; median receipt-to-decoding **0.055 ms** and **0.054 ms** respectively. Sampled exact SOL proof/handoff by 1/3/10 seconds was **0/10, 0/10, 0/10 observed**. Five samples shared their slot with another observed selected-mint transaction, so within-slot execution order was not invented.
+- 21 HTTP attempts: 19 transport timeouts/unreachable, two failed/invalid; another nine scheduled attempts were skipped by deadline or budget. **No observed finalized-null responses.** We therefore cannot attribute the measured failure specifically to finalization or infer a population success rate from 10 partly correlated probes during one interrupted window. Proof readiness alone would not ensure the quote hadn't been superseded or estimate fill time or costs.
+
+### Known-finalized transport control
+
+A same-day two-read check against the repository's beta hostname for the [historical already finalized positive example](https://solscan.io/tx/37uPQsiGPWFR8LNHvGcwudusEeUGMwFwjLideE3vJoeDQ5cfpexojmxMFmKAyQkFuYjmjDC4zWdjB8K4xMWKinMB) timed out at the production .65 s and a separate 5 s deadline. Independent paired host check used the **same signature**, one read per host per deadline, with a one-second pause. Hosts were the beta alias in the collector, the [host currently documented by Solana](https://solana.com/developers/docs/references/clusters), and [PublicNode's documented endpoint](https://solana.publicnode.com/):
+
+| Public path | 0.65 s timeout | 5 s timeout |
+| --- | --- | --- |
+| `api.mainnet-beta.solana.com` | timeout | timeout |
+| `api.mainnet.solana.com` | timeout | exact historical signature, HTTP 200 in 4.280 s |
+| `solana-rpc.publicnode.com` | timeout | timeout |
+
+This tests transport feasibility under this environment; it is not an endpoint ranking from one response nor a fill, fee, deadline recommendation, or evidence that the official host is universally faster. It does show the .65 s HTTP read could miss even a previously finalized response. Next check would compare both official host aliases under fixed, conservative budgets and enough distinct time buckets **before** changing the shipped model or claiming any useful 1/3/10 s coverage.
+
+```bash
+python3 -B -m unittest -v research.marathon_validation.test_program_proof
+python3 -B -m research.marathon_validation.program_proof --out /tmp/quote-proof-program-aggregate.json
+```
+
+## Audit of overlapping predicate outputs across workers
+
+At the staged snapshot of rules banks A–E and structure v1/v2, mask formats differed (packed Booleans versus list of affected row indices). Independently reconstructed and verified **574** original digest masks, then rehashed the same sorted decision ID universe without storing IDs. **514** canonical masks were distinct. No nonempty identical mask group straddled those two workers. That still doesn't establish statistical independence: all those accounts share the same archive, and among the rough top five adverse ledger outputs per worker the maximum overlap was 236 windows (Jaccard 0.285). Structural calendar-fold book histories and model outputs were not pooled into this sample.
+
+For a concrete adversarial example, `B-accel_plus_flow-.820` showed $21.1887 adverse free cash and about $20.294 after subtracting the best positive priced contribution in the late archive. It still failed early validation because one selected early stratum had no random alternative. `A-upside_semivar-.800` reached $21.8143 adverse late, $20.1904 after best contribution, but earlier base was $17.9365 and strict support was not satisfied. Do not select either outcome on this evidence.
+
+```bash
+python3 -B -m research.marathon_validation.canonical_masks \
+  --corpus /path/to/sequence-jul-oct-plus-early-v1.jsonl \
+  --manifest /path/to/sequence-jul-oct-plus-early-v1.manifest.json \
+  --staged-reports /path/to/staged-worker-reports
+```
