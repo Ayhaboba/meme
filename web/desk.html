@@ -133,9 +133,10 @@ main.risk-open > :not(#risk-pane){display:none!important}
 .scan-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
 .scan-top h2{margin:0 0 3px}.scan-controls{display:flex;flex-wrap:wrap;gap:7px}
 .scan-controls label{display:grid;gap:4px;color:#aab8ad;font-size:11px}
-.scan-controls select{max-width:100%;padding:5px 8px;border:1px solid #ffffff24;background:#202722;color:#eef6e9;border-radius:6px}
+.scan-controls select,.scan-controls input{max-width:100%;padding:5px 8px;border:1px solid #ffffff24;background:#202722;color:#eef6e9;border-radius:6px}
+.scan-controls input{width:7.5rem}
 .scan-list{display:grid;gap:6px;max-height:430px;overflow:auto;scrollbar-color:#556753 transparent}
-.scan-item{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(5,minmax(0,1fr));gap:7px;padding:8px 10px;text-align:left;background:#181f1b;border:1px solid #ffffff21;color:#eef6e9;border-radius:7px;min-width:0;width:100%;align-items:center;font-variant-numeric:tabular-nums}
+.scan-item{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(6,minmax(0,1fr));gap:7px;padding:8px 10px;text-align:left;background:#181f1b;border:1px solid #ffffff21;color:#eef6e9;border-radius:7px;min-width:0;width:100%;align-items:center;font-variant-numeric:tabular-nums}
 .scan-item:hover,.scan-item[aria-pressed=true]{border-color:#9fc478;background:#242d20}
 .scan-item:focus-visible{outline:2px solid #cfe799;outline-offset:-2px}
 .scan-item span{min-width:0;overflow-wrap:anywhere}
@@ -168,9 +169,12 @@ main.risk-open > :not(#risk-pane){display:none!important}
    <div id="launch-scan-controls" class="scan-controls" hidden>
     <label>Период<select id="launch-scan-range"><option value="600">10 минут</option><option value="300">5 минут</option></select></label>
     <label>Сортировка<select id="launch-scan-sort"><option value="recent">Новые сначала</option><option value="volume">Оборот SOL</option><option value="melt">Индекс MELT</option></select></label>
+    <label>Оценка MELT<select id="launch-scan-filter"><option value="all">Все запуски</option><option value="scored">С индексом</option><option value="unscored">Без индекса</option></select></label>
+    <label>Мин. индекс MELT<input id="launch-scan-min" type="number" min="0" max="1" step="any" placeholder="0–1" aria-describedby="launch-scan-filter-note"></label>
     <label>Строк<select id="launch-scan-count"><option value="30">30</option><option value="10">10</option><option value="96">Все</option></select></label>
    </div>
   </div>
+  <p id="launch-scan-filter-note" aria-live="polite"></p>
   <div id="launch-scan-list" class="scan-list" aria-label="Замеченные создания Pump.fun/SOL"></div>
   <p id="launch-scan-selection"></p>
   <details><summary>Как включить MELT</summary><p>По умолчанию локальные веса не поставляются. Для некоммерческого исследования обучи их по <a href="https://github.com/Ayhaboba/meme/blob/main/research/melt_launch_risk/RUNTIME.md">инструкции MELT</a> и перезапусти Cented. Без модели список запусков и подробности продолжают работать.</p></details>
@@ -670,6 +674,8 @@ const meltReasons={
  coverage_or_features_unknown:'Не подтверждена пригодность окна или признаков.',
  native_prefix_features_unavailable:'Недостаточно пригодных обменов для признаков.'
 };
+const meltLabels={provisional:'Предварительный',warming_up:'Сбор данных',insufficient_data:'Недостаточно данных',unavailable:'Недоступен'};
+const meltLabel=r=>{const state=meltStatus(r)?.status;return Object.hasOwn(meltLabels,state)?meltLabels[state]:state||'Нет статуса'};
 const meltText=(r)=>{const index=meltIndex(r);return index===null?'—':rnum(index,3)};
 function renderLaunchScan(){
  const scan=live&&!riskFetchFailed?L?.launch_scan:null, globalMode=live&&!L?.target&&!L?.preview_models;
@@ -691,7 +697,18 @@ function renderLaunchScan(){
  const range=+$('launch-scan-range').value;
  const sort=$('launch-scan-sort').value;
  const showing=+$('launch-scan-count').value;
- const rows=candidates.filter(r=>typeof r.mint==='string'&&Number.isFinite(r.age_s)&&r.age_s>=0&&r.age_s<range);
+ const period=candidates.filter(r=>typeof r.mint==='string'&&Number.isFinite(r.age_s)&&r.age_s>=0&&r.age_s<range);
+ const filter=$('launch-scan-filter').value,minInput=$('launch-scan-min');
+ minInput.disabled=filter==='unscored';
+ const invalid=!minInput.disabled&&!minInput.validity.valid;
+ const minimum=!minInput.disabled&&!invalid&&Number.isFinite(minInput.valueAsNumber)?minInput.valueAsNumber:null;
+ const explanation=invalid?'Минимум должен быть числом от 0 до 1. Порог не применён.':
+  minimum!==null?'При заданном минимуме строки без индекса скрыты.':'';
+ $('launch-scan-filter-note').textContent=explanation;
+ const rows=period.filter(r=>{
+  const index=meltIndex(r);
+  return (filter==='all'||(filter==='scored'?index!==null:index===null))&&(minimum===null||(index!==null&&index>=minimum));
+ });
  const secondary=(a,b)=>a.age_s-b.age_s||a.mint.localeCompare(b.mint);
  rows.sort(sort==='melt'?(a,b)=>(meltIndex(b)??-1)-(meltIndex(a)??-1)||secondary(a,b):sort==='volume'?(a,b)=>(b.volume_sol??-1)-(a.volume_sol??-1)||secondary(a,b):secondary);
  if(scanMint&&!rows.some(r=>r.mint===scanMint))scanMint=null;
@@ -703,7 +720,7 @@ function renderLaunchScan(){
   const cell=(label,value,cls)=>{const span=rtext('span','',cls);span.append(rtext('small',label),rtext('b',value,cls?'scan-mint':null));return span};
   button.append(cell('Mint',scanMintShort(r.mint),'scan-mint-cell'),cell('Создание получено',clock(r.started_at)+' UTC'),
    cell('Покупки / продажи',rnum(r.buys)+' / '+rnum(r.sells)),cell('Оборот',rsol(r.volume_sol)),
-   cell('Статус окна',r.state==='collecting'?rnum(r.detail?.elapsed_s)+' / 60 с':scanStates[r.state]||riskStates[r.state]||'Наблюдение'),cell('MELT · индекс',meltText(r)));
+   cell('Статус окна',r.state==='collecting'?rnum(r.detail?.elapsed_s)+' / 60 с':scanStates[r.state]||riskStates[r.state]||'Наблюдение'),cell('MELT · индекс',meltText(r)),cell('MELT · статус',meltLabel(r)));
   button.onclick=()=>{scanMint=r.mint;renderRisk()};
   return button;
  });
@@ -714,10 +731,10 @@ function renderLaunchScan(){
  const omitted=Number.isFinite(scan.ignored_capacity)&&scan.ignored_capacity>0?' · пропущено из-за лимита: '+rnum(scan.ignored_capacity):'';
  const omittedPackets=scan.unattributed_invalid_notices>0?' · неполных пакетов без привязки к mint: '+rnum(scan.unattributed_invalid_notices):'';
  note.textContent=(running?'Подписка активна. ':scan.state==='offline'||scan.state==='stale'||scan.state==='disconnected'?'Подписка прервана. ':'')+
-  'Замечено запусков: '+rnum(rows.length)+(rows.length>showing?' · показано: '+rnum(showing):'')+limit+omitted+omittedPackets+
+  'Замечено запусков: '+rnum(period.length)+(rows.length!==period.length?' · после фильтра: '+rnum(rows.length):'')+(rows.length>showing?' · показано: '+rnum(showing):'')+limit+omitted+omittedPackets+
   '. '+(scan.commitment==='finalized'?'Уровень finalized. ':'Уровень confirmed, не независимая финализация. ')+
   'Подписка может пропустить события. MELT — предварительный индекс, обученный только на токенах, которые затем мигрировали; не вероятность и не торговый сигнал.';
- selection.textContent=picked?'Выбран '+picked.mint:rows.length?'Нажми строку, чтобы открыть первые 60 секунд по токену.':'Пока нет подходящих событий создания за выбранный период.';
+ selection.textContent=picked?'Выбран '+picked.mint:rows.length?'Нажми строку, чтобы открыть первые 60 секунд по токену.':period.length?'Ни одна строка не подходит под фильтр MELT.':'Пока нет подходящих событий создания за выбранный период.';
  return picked||null;
 }
 function renderMeltRisk(row,enabled){
@@ -735,6 +752,8 @@ function renderMeltRisk(row,enabled){
 $('launch-scan-range').onchange=renderRisk;
 $('launch-scan-sort').onchange=renderRisk;
 $('launch-scan-count').onchange=renderRisk;
+$('launch-scan-filter').onchange=renderRisk;
+$('launch-scan-min').oninput=renderRisk;
 function renderRisk(){
  if(!riskOpen)return;
  renderRisk20();
