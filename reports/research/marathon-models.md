@@ -4,7 +4,7 @@ Development-only. The first bank scored **29 formulations** and one unconditiona
 
 ## Reproduce
 
-Preregistration was committed before results: local `bbbaaa4`, `prereg.json` SHA-256 `35cf34970cb6d0caf7015aabaeda7be040d2c18530dace2726b15acd265d2ab7`. The augmented archive-proxy JSONL must match the pinned digest ending `ce2e`; use the [early July augmentation recipe](sequence-early-augmentation.md) and [corpus audit](sequence-data-audit.md). Write every new attempt to a different aggregate/events path. Dependency versions used were NumPy 2.3.5, scikit-learn 1.8.0 and CPU PyTorch 2.16.0+cpu. The latter is only required for the three `torch_` models.
+Preregistration was committed before results: local `bbbaaa4`, `prereg.json` SHA-256 `35cf34970cb6d0caf7015aabaeda7be040d2c18530dace2726b15acd265d2ab7`. The augmented archive-proxy JSONL must match the pinned digest ending `ce2e`; use the [early July augmentation recipe](sequence-data-early-augmentation.md) and [corpus audit](sequence-data-audit.md). Write every new attempt to a different aggregate/events path. Dependency versions used were NumPy 2.3.5, scikit-learn 1.8.0 and CPU PyTorch 2.16.0+cpu. The latter is only required for the three `torch_` models.
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -m research.marathon_models.run \
@@ -19,7 +19,7 @@ Market input uses only bins strictly earlier than the decision second. Matching 
 
 ## Results
 
-All 30 rows, including the control, locked **WAIT**, thus ended at $20 in the frozen policy; an empty random comparison cannot show an advantage. The third and fourth columns below show the unfunded shadow of the pre-fixed formula on the reused October date, **including models that did not arm**. This diagnoses the gate; it is not a list of selected strategies. Brier is for conditional exit availability; MAE is conditional net-return fraction, not whole-account PnL.
+All 30 rows, including the control, locked **WAIT**, thus ended at $20 in the frozen policy; an empty random comparison cannot show an advantage. The shadow columns show the unfunded shadow of the pre-fixed formula on the reused October date, **including models that did not arm**. This diagnoses the gate; it is not a list of selected strategies. Brier is for conditional exit availability; MAE is conditional net-return fraction, not whole-account PnL.
 
 | Formulation | Formulation detail | Late Brier | Late priced MAE | Shadow signals | Shadow base free $ | Frozen action |
 |---|---|---:|---:|---:|---:|---|
@@ -57,7 +57,7 @@ All 30 rows, including the control, locked **WAIT**, thus ended at $20 in the fr
 * Quadratic shadow looks materially positive late ($21.1546 base, $20.9896 adverse; maximum-one-winner subtraction still leaves $0.8451 adverse **priced** PnL). But the earlier validation account fell to $18.5964 ($18.5664 adverse): 2 priced exits, one locked unknown, and some exact-sized random strata had no alternatives. No threshold was changed to promote it.
 * Nyström shadow shows $21.9175 on exactly one later priced trade. Without that winner its priced gain is $0. Earlier validation locked the only bought position and ended at $19.25. It is not evidence of edge.
 * CNN ended validation at $21.3101, but had only 2 priced exits, short of the frozen minimum. It had one late shadow exit ($20.3498 base, leave-best priced $0). Transformer predicted zero fixed-formula signals and stayed in WAIT.
-* AdaBoost.R2's $0.126724 Brier score was below the unconditional 0.135570, but its MAE was higher (0.328116 vs 0.308041), and the earlier whole-account gate failed. A calibrated-looking availability number alone is not authorization for a trade. Do not rank methods economically by MAE or by this Brier.
+* AdaBoost.R2's 0.126724 Brier score was below the unconditional 0.135570, but its MAE was higher (0.328116 vs 0.308041), and the earlier whole-account gate failed. A calibrated-looking availability number alone is not authorization for a trade. Do not rank methods economically by MAE or by this Brier.
 * LAD is a conditional median (not a mean) diagnostic, so its availability head is not interpreted as a probability and it cannot arm. Conservative reporting also flags the nonconverged Huber/MLP head solves; don't interpret those rankings as settled.
 
 API and architecture references: [scikit-learn supervised learning](https://scikit-learn.org/stable/supervised_learning.html), [Attention Is All You Need](https://arxiv.org/abs/1706.03762). The neural implementations here are deliberately small research baselines, not replications of the paper's training setup, and the mathematical methods do not establish trading profitability.
