@@ -50,7 +50,11 @@ def audit(name,net,state):
     for o in orders:groups[o['mint']].append(o)
     for _,mint,_,rows in load(ROOT/'data'/f'{name}.csv.gz',{}):
         if mint not in groups:continue
-        points=[[k,round(x/y*1e9,6)] for k,g in groupby(rows,key=lambda r:r[0]) for x,y in [list(g)[-1][-2:]]]
+        points=[]
+        for k,g in groupby(rows,key=lambda r:r[0]):
+            ticks=list(g)
+            prices=[r[-2]/r[-1]*1e9 for r in ticks]
+            points.append([k,prices[-1],prices[0],max(prices),min(prices),sum(r[3] for r in ticks)])
         for o in groups[mint]:
             o['points']=[r for r in points if o['signal']-40<=r[0]<=o['end']+20]
     return result,orders
