@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--paper-profile',type=int,choices=(20,100))
     parser.add_argument('--paper-capital',type=float,help='Старт выбранного виртуального профиля: $1–$10000.')
     parser.add_argument('--port',type=int,default=8765)
+    parser.add_argument('--shadow-wait',help='Opt-in one-mint WAIT observer; provide a new .sqlite path.')
     parser.add_argument('--no-browser',action='store_true')
     args=parser.parse_args()
     if args.mint is not None:
@@ -26,8 +27,15 @@ def main():
     if not args.live and (args.mint or args.record or args.max_hold or args.paper_profile is not None or args.paper_capital is not None):parser.error('Требуется --live')
     configure(dict(hold=args.max_hold or 60))
     monitor=None
+    wait_shadow=None
+    if args.shadow_wait:
+        if not args.live or not args.mint:
+            parser.error('--shadow-wait requires --live and an explicit --mint')
+        from research.feedback_train.bridge import Bridge
+        try:wait_shadow=Bridge(args.mint,args.shadow_wait)
+        except ValueError as exc:parser.error(str(exc))
     if args.live:
-        monitor=feed.Monitor(args.mint,args.max_hold)
+        monitor=feed.Monitor(args.mint,args.max_hold,wait_shadow=wait_shadow)
         changes={'profile':args.paper_profile or 20}
         if args.paper_capital is not None:changes['capital']=args.paper_capital
         try:monitor.change_settings(changes)

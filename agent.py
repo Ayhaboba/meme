@@ -61,6 +61,7 @@ class Agent:
         self.n=0
         self.note='WAIT'
         self.last=None
+        self.entry_wait=None
         self.events=[]
         self.trace=[]
 
@@ -95,6 +96,7 @@ class Agent:
     def step(self,t,quotes,X=None,pred=None,prior=None,allow=True):
         """quotes maps mint to the FIRST reserve pair. X is known at second close."""
         self.events=[]
+        self.entry_wait=None
         keys=list(quotes)
         p=self.p
         if p:
@@ -159,6 +161,7 @@ class Agent:
             horizon=H[h],size=self.sizes[q],rank=float(s[j]) if np.isfinite(s[j]) else None,
             grid=np.rint(grid*10000).astype(int).tolist())
         if not eligible[j] or not s[j]>0:
+            self.entry_wait=(t,keys[j])
             self.note='WAIT'
             return
         rec=dict(signal=t,mint=keys[j],initial=H[h],size=self.sizes[q],kind='SIGNAL',buy=None,

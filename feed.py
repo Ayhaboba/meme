@@ -87,13 +87,14 @@ class CapitalLocked(ValueError):
     pass
 
 class Monitor:
-    def __init__(self,target=None,limit=None):
+    def __init__(self,target=None,limit=None,wait_shadow=None):
         self.agents={20:Agent(Networks(),limit,paper_policy='strict_one_position'),
                      100:Agent(Networks(ROOT/'usd100'),limit,scale=5,paper_policy='strict_one_position')}
         self.settings_lock=Lock()
         self.a=self.agents[20]
         self.shadows={k:Shadow() for k in self.agents}
         self.target=target
+        self.wait_shadow=wait_shadow
         self.bars=deque(maxlen=20000)
         self.lags=deque(maxlen=5000)
         self.speeds=deque(maxlen=500)
@@ -116,6 +117,7 @@ class Monitor:
                 candidate=folder/'exit60.b64'
                 if os.environ.get('CENTED_EXIT60')=='1':
                     weights[str(profile)]['exit60']=hashlib.sha256(candidate.read_bytes()).hexdigest()
+            self.weight_hashes=weights
             self.write_log(dict(type='session',schema=1,session_id=uuid.uuid4().hex,mint=target,created_ns=time.time_ns(),feature_names=FEATURES,weights_sha256=weights))
             print('Журнал решений',self.logpath,flush=True)
 
@@ -169,6 +171,19 @@ class Monitor:
             a.live(t,bucket)
         self.a=self.agents[c['profile']]
         self.shadow=self.shadows[c['profile']]
+        if self.wait_shadow:
+            observed=time.monotonic_ns()
+            if amm_mode:
+                self.wait_shadow.queue_event('offline')
+            elif (self.status=='На связи' and self.a.entry_wait==(t,self.target)
+                  and 0 <= time.time()-t < 2 and bucket.get(self.target)):
+                import numpy as np
+                from research.feedback_train.feedback import digest
+                values=np.asarray(features(list(self.a.windows[self.target]),t),dtype='f').tolist()
+                self.wait_shadow.queue_event('decision',(observed,values,
+                    digest(self.weight_hashes[str(c['profile'])]),digest(FEATURES),c['profile']))
+            else:
+                self.wait_shadow.queue_event('watermark')
         self.speeds.append(1000*(time.perf_counter()-start))
         for key,a in self.agents.items():
             sh=self.shadows[key]
@@ -206,6 +221,7 @@ class Monitor:
         data=dict(config=self.settings_view(c),status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
             market_source='Pump.fun',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
+        if self.wait_shadow: data['diagnostics']['wait_shadow']=self.wait_shadow.diagnostic
         if amm_mode:
             data.update(market_source='PumpSwap',points=self.amm.points(),trades=self.amm.count,
                         last=self.amm.last,note='Наблюдение: модель только для кривой',prediction=None)
@@ -249,11 +265,14 @@ async def run(target=None,limit=None,record=False,monitor=None):
                 if 'result' not in reply: raise RuntimeError('Подписка отклонена')
                 advance()
                 mon.status='На связи'
+                if mon.wait_shadow: mon.wait_shadow.queue_event('online')
                 print('Подписка подтверждена. Ожидание обменов '+('Pump.fun или PumpSwap (SOL).' if target else 'Pump.fun.'),flush=True)
                 backoff=2
                 while True:
                     try:
-                        message=json.loads(await asyncio.wait_for(ws.recv(),1))
+                        raw=await asyncio.wait_for(ws.recv(),1)
+                        monotonic_received=time.monotonic_ns() if mon.wait_shadow else None
+                        message=json.loads(raw)
                     except asyncio.TimeoutError:
                         advance()
                         continue
@@ -277,13 +296,19 @@ async def run(target=None,limit=None,record=False,monitor=None):
                             for event in pumpswap.events(data.get('logs') or [],received):
                                 mon.diagnostics['amm_events']+=1
                                 mon.amm.push(event,received,slot)
+                    target_curve=False
                     for mint,tick in trades(data['logs'],second,received,mon.lags):
                         mon.diagnostics['pump_events']+=1
                         if target is None or mint==target:
                             mon.diagnostics['target_events']+=1
                             bucket[mint].append(tick)
+                            target_curve=True
                             if mon.diagnostics['target_events']==1: print('Первый обмен получен:',mint,flush=True)
+                    if mon.wait_shadow and (target_curve or any(PROGRAM in line for line in data.get('logs',[]))):
+                        mon.wait_shadow.queue_event('quote',(monotonic_received,int(received),
+                            message['params']['result'].get('context',{}).get('slot'),sig,data['logs']))
         except Exception as exc:
+            if mon.wait_shadow: mon.wait_shadow.queue_event('offline')
             mon.status='Переподключение'
             mon.diagnostics['last_error']=f'{type(exc).__name__}: {exc}'[:300]
             for a in mon.agents.values():a.windows.clear()

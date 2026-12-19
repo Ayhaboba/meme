@@ -7,7 +7,10 @@ import sys
 import time
 from pathlib import Path
 
-from feedback import NS, Invalid, digest, encoded, finite, require, strict_json
+if __package__:
+    from .feedback import NS, Invalid, digest, encoded, finite, require, strict_json
+else:
+    from feedback import NS, Invalid, digest, encoded, finite, require, strict_json
 
 SCHEMA = 'meme-wait-shadow-v1'
 POLICY = dict(size_usd=.75, sol_usd=57.75, protocol_fee=.0125, fixed_sol=.00013, slip=.0025,
