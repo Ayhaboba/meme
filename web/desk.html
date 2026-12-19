@@ -52,9 +52,11 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 <div id="empty"></div><div class="metrics" id="cards"></div>
 <div class="grid" id="overview">
 <section class="chart panel">
-<div class="spread"><div class="tabs flat"><button class="active" id="market"><i data-icon="wave"></i>Рынок</button><button id="forecast"><i data-icon="line"></i>Прогноз</button></div><div class="tabs" id="ranges"><button data-s="60">1 мин</button><button data-s="300">5 мин</button><button data-s="900">15 мин</button><button data-s="0" class="active">Всё</button></div></div>
+<div class="spread"><div class="tabs flat"><button class="active" id="market"><i data-icon="wave"></i>Рынок</button><button id="forecast"><i data-icon="line"></i>Прогноз</button></div><div class="tabs" id="ranges"><button class="active" data-s="60">1 мин</button><button data-s="300">5 мин</button><button data-s="900">15 мин</button><button data-s="0">Всё</button></div></div>
 <div id="chartarea" style="display:flex;flex:1;flex-direction:column"><div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div></div>
-<div class="graph"><canvas id="chart"></canvas></div><input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"></div>
+<div class="line" style="margin-top:12px"><div class="tabs" id="period"><button data-tf="1" class="active">1 с</button><button data-tf="5">5 с</button><button data-tf="15">15 с</button><button data-tf="60">1 м</button></div><button id="follow" style="color:var(--lime);margin-left:auto">Сброс</button></div>
+<small id="ohlc" style="font:11px/1.6 monospace;margin-top:8px;white-space:pre-wrap"></small>
+<div class="graph" style="min-height:320px;touch-action:none"><canvas id="chart"></canvas></div><input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"></div>
 <div hidden id="forecastarea"><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
 <aside class="panel pad watch">
 <svg class="mesh" id="mesh" viewBox="0 0 290 160" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eyebrow">Мониторинг модели</div><h2 id="model">Cented</h2><span id="token"></span><div class="line"><strong id="action"></strong><small id="age"></small></div><div id="why"></div><div class="mode pill"><i data-icon="wave"></i>Автоматический вход и выход</div><div class="activity" id="activity"></div><div class="notice" id="notice"></div></aside>
@@ -76,7 +78,7 @@ for(let i=0;i<42;i++){
  const a=i/41;
  $('mesh').insertAdjacentHTML('beforeend','<path d="M-20 '+(75+75*a)+' C85 '+(120-78*a)+',125 '+(-88+337*a)+',312 '+(142-176*a)+'" fill="none" stroke="#bcf873" opacity="'+(.25+.39*a)+'" stroke-width=".95"/>')
 }
-let frozen=false,range=0;
+let frozen=false,range=60;
 function stats(s){
 let cfg=live?L.config:{profile:20,percent:5,delay:2,hold:0,dd:10},money=v=>'$'+v.toFixed(2);
 $('cards').innerHTML=[['cash','Капитал',money(cfg.profile+s.net),'После закрытия позиций'],['pnl','Реализованный PnL',usd(s.net),'С учётом комиссий'],['target','Доля прибыльных',s.filled?pc(s.wins/s.filled):'—',s.wins+' из '+s.filled+' сделок'],['shield','Наблюдаемая просадка',pc(s.dd),'От пика капитала']].map(([i,k,v,z])=>'<div class="metric"><div class="label">'+icon(i)+k+'</div><div class="big">'+v+'</div><small>'+z+'</small></div>').join('');
@@ -86,16 +88,88 @@ $('nopen').textContent=+s.open_order+' / 1';let o=book.at(-1);$('pos').textConte
 $('params').innerHTML=[['Размер входа','Авто ≤ '+cfg.percent+'%'],['Задержка заявки',(cfg.delay-1)+' с'],['Выход',cfg.hold?'До '+cfg.hold+' с':'По модели'],['Лимит просадки',cfg.dd+'%']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
 $('model').textContent='Счёт '+money(cfg.profile);$('edit').textContent=live?'Настроить':'Только в потоке';$('edit').disabled=!live;if(!live)$('form').hidden=true
 }
+let tf=1,span=0,right=null,hover=null,drag=null,chartKey='',stepPx=1;
+const canvas=$('chart');
+function resetView(){right=null;span=0;hover=null;draw()}
+$('period').onclick=e=>{
+ if(!e.target.dataset.tf)return;
+ tf=+e.target.dataset.tf;
+ for(let b of $('period').children)b.classList.toggle('active',b===e.target);
+ resetView()
+};
+$('follow').onclick=resetView;
+canvas.ondblclick=resetView;
+canvas.onwheel=e=>{
+ e.preventDefault();
+ span=Math.max(12,Math.min(1500,Math.round((span||canvas.dataset.count)*Math.exp(.002*e.deltaY))));
+ draw()
+};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,+canvas.dataset.end]};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.onpointermove=e=>{
+ if(drag)right=drag[1]-Math.round((e.clientX-drag[0])/stepPx)*tf;
+ hover=[e.offsetX,e.offsetY];draw()
+};
+canvas.onpointerleave=()=>{hover=null;draw()};
+function candles(rows,seconds){
+ let bars=[];
+ for(let [t,c,o=c,hi=c,lo=c,v=0] of rows){
+  let time=Math.floor(t/seconds)*seconds,b=bars.at(-1);
+  if(!b||b.time!==time)bars.push({time,o,hi,lo,c,v});
+  else {b.hi=Math.max(b.hi,hi);b.lo=Math.min(b.lo,lo);b.c=c;b.v+=v}
+ }
+ return bars
+}
 function draw(){
-let c=$('chart'),w=c.clientWidth,h=c.clientHeight,k=devicePixelRatio,ctx=c.getContext('2d');c.width=w*k;c.height=h*k;ctx.scale(k,k);ctx.font='11px monospace';ctx.fillStyle='#92a9ba';
-if(!points.length){ctx.fillText('Ожидание обменов',18,60);return}
-if(range){points=points.filter(v=>v[0]>=points.at(-1)[0]-range)}let o=chosen,lo=Math.min(...points.map(r=>r[1])),hi=Math.max(...points.map(r=>r[1])),a=points[0][0],b=Math.max(a+1,points.at(-1)[0],o?.end||0),x=t=>12+(t-a)*(w-94)/(b-a),y=v=>h-40-(h-70)*(v-lo)/(hi-lo||1);
-function line(x1,y1,x2,y2,col){ctx.beginPath();ctx.strokeStyle=col;ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
-for(let i=0;i<5;i++){let v=lo+i*(hi-lo||1)/4;line(0,y(v),w-74,y(v),'#303438');ctx.fillText(v.toPrecision(5),w-69,y(v));if(i%2===0)ctx.fillText(clock(a+(b-a)*i/4),x(a+(b-a)*i/4),h-10)}
-let prev;for(let [t,v] of points){if(prev&&t-prev[0]<=5)line(x(prev[0]),y(prev[1]),x(t),y(v),'#c0f769');ctx.fillStyle='#c0f769';ctx.fillRect(x(t)-1,y(v)-1,2,2);prev=[t,v]}
-if(!o)return;
-let step=o.reviews[+$('slider').value-1];let time=step?.t||o.signal;line(x(time),8,x(time),h-28,'#77836a');
-for(let [t,sign,col,off] of [[o.signal,'●','#ffce85',4],[o.buy,'▲','#62e8c1',18],[o.end,o.kind==='SELL'?'▼':'×','#ff8793',-8]]){if(!t||t<a)continue;let v=points.find(p=>p[0]===t);ctx.fillStyle=col;ctx.font='bold 15px sans-serif';ctx.fillText(sign,x(t)-6,v?y(v[1])+off:h-42)}
+ const w=canvas.clientWidth,h=canvas.clientHeight,k=devicePixelRatio,ctx=canvas.getContext('2d');
+ if(!w||!h)return;
+ canvas.width=w*k;canvas.height=h*k;ctx.scale(k,k);ctx.font='11px monospace';ctx.fillStyle='#98a3a7';
+ $('ohlc').textContent='';
+ if(!points.length){ctx.fillText('Ожидание обменов',18,60);return}
+ let key=live?L.focus:chosen?.signal;
+ if(key!==chartKey){if(!chartKey||typeof key!==typeof chartKey){tf=points[0].length<6?5:1;for(let b of $('period').children)b.classList.toggle('active',+b.dataset.tf===tf)}chartKey=key;right=null;span=0;hover=null}
+ const legacy=points[0].length<6, bars=candles(points,tf),last=bars.at(-1).time;
+ const width=w-66,n=span||Math.max(12,range?Math.ceil(range/tf):1+(last-bars[0].time)/tf);
+ let end=Math.min(last,Math.max(right??last,bars[0].time+(n-1)*tf)),start=end-(n-1)*tf;
+ canvas.dataset.count=n;canvas.dataset.end=end;stepPx=width/(n+1);
+ $('follow').textContent=end<last?'К рынку →':'Сброс';
+ const shown=bars.filter(b=>b.time>=start&&b.time<=end);
+ if(!shown.length){ctx.fillText('Нет обменов в этом окне',10,40);return}
+ let low=Math.min(...shown.map(b=>b.lo)),high=Math.max(...shown.map(b=>b.hi)),pad=(high-low)*.09||high*.01||1;
+ low-=pad;high+=pad;
+ const floor=h-66,x=t=>stepPx*(1+(t-start)/tf),y=v=>floor-(floor-12)*(v-low)/(high-low);
+ const line=(a,b,c,d,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke()};
+ const color=b=>b.c>=b.o?'#60e3b6':'#ff768c',vol=Math.max(...shown.map(b=>b.v),.001),bw=Math.min(18,Math.max(1,stepPx*.7));
+ for(let j=0;j<=4;j++){
+  const v=low+(high-low)*j/4;
+  line(0,y(v),width,y(v),'#293031');ctx.fillText(v.toFixed(2),width+5,y(v)+4)
+ }
+ for(let j=0;j<width-44;j+=Math.max(85,width/5)){
+  line(j,6,j,h-23,'#212728');ctx.fillText(clock(start+Math.round(j/stepPx)*tf),j,h-6)
+ }
+ for(let b of shown){
+  let u=x(b.time),col=color(b);
+  line(u,y(b.hi),u,y(b.lo),col);
+  ctx.fillStyle=col;ctx.fillRect(u-bw/2,Math.min(y(b.c),y(b.o)),bw,Math.max(1.5,Math.abs(y(b.c)-y(b.o))));
+  ctx.fillStyle=col+'80';ctx.fillRect(u-bw/2,h-23,bw,-34*b.v/vol)
+ }
+ let cur=shown.at(-1),py=y(cur.c);
+ ctx.setLineDash([3,4]);line(0,py,width,py,color(cur));ctx.setLineDash([]);
+ ctx.fillStyle=color(cur);ctx.fillRect(width,py-9,65,18);ctx.fillStyle='#101717';ctx.fillText(cur.c.toFixed(3),width+4,py+4);
+ const snap=t=>Math.floor(t/tf)*tf;
+ for(let o of live?book.filter(o=>o.mint===L.focus):chosen?[chosen]:[]){
+  let t=o.reviews[+$('slider').value-1]?.t||o.signal;
+  if(o===chosen&&snap(t)>=start&&snap(t)<=end)line(x(snap(t)),5,x(snap(t)),h-23,'#bded6c85');
+  for(let [time,s,col,dy] of [[o.signal,'●','#ffce85',-6],[o.buy,'▲','#62e8c1',15],[o.end,o.kind==='SELL'?'▼':'×','#ff8793',-8]]){
+   let b=shown.find(b=>b.time===snap(time));if(!b)continue;
+   ctx.fillStyle=col;ctx.font='bold 14px sans-serif';ctx.fillText(s,x(b.time)-6,y(dy>0?b.lo:b.hi)+dy)
+  }
+ }
+ if(hover){
+  cur=shown.reduce((a,b)=>Math.abs(x(b.time)-hover[0])<Math.abs(x(a.time)-hover[0])?b:a);
+  let u=x(cur.time);ctx.setLineDash([4,4]);line(u,0,u,h-20,'#a8b2b4');line(0,hover[1],width,hover[1],'#a8b2b4')
+ }
+ $('ohlc').textContent=clock(cur.time)+' UTC   '+['o','hi','lo','c'].map((f,i)=>'OHLC'[i]+' '+cur[f].toFixed(3)).join('  ')+(legacy?'  · По закрытиям секунд':'  · '+cur.v.toFixed(2)+' SOL')
 }
 function decision(){
 let o=chosen,step=o?.reviews[+$('slider').value-1],f=o?.forecast||L?.prediction;
@@ -129,7 +203,7 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 $('pause').innerHTML=icon('pause');$('pause').onclick=()=>{frozen=!frozen;$('pause').textContent=frozen?'▶':'Ⅱ';$('pause').title=frozen?'Возобновить экран':'Заморозить экран'};
 function flip(v){$('chartarea').hidden=v;$('forecastarea').hidden=!v;$('market').className=v?'':'active';$('forecast').className=v?'active':'';if(!v)pick(idx)}
 $('market').onclick=()=>flip(false);$('forecast').onclick=()=>flip(true);
-$('ranges').onclick=e=>{if(!e.target.dataset.s)return;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';flip(false)};
+$('ranges').onclick=e=>{if(!e.target.dataset.s)return;span=0;right=null;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';flip(false)};
 const fields=[['profile','Счёт и модель, $'],['percent','Макс. вход, %',2.5,5,.5],['threshold','Порог входа, %',0,100,1],['fill','Мин. исполнение, %',0,100,1],['dd','Просадка, %',3,50,1],['losses','Стоп после убытков',1,12,1],['delay','Сдвиг входа t + с',1,6,1],['hold','Выход, с · 0 = авто',0,15,1]];
 function pauseText(v){$('halt').textContent=v?'Разрешить входы':'Пауза входов';$('halt').dataset.paused=v}
 $('edit').onclick=()=>{let f=$('form');f.hidden=!f.hidden;if(f.hidden)return;let c=L.config;$('fields').innerHTML=fields.map(([k,label,min,max,step])=>'<label>'+label+(k==='profile'?'<select name="profile"><option>20</option><option>100</option></select>':'<input required type="number" name="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+c[k]+'">')+'</label>').join('');f.elements.profile.value=c.profile;pauseText(c.paused);$('saved').textContent='';f.scrollIntoView({block:'nearest'})};
