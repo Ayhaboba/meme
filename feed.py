@@ -1,0 +1,173 @@
+"""Read-only Solana feed for a local virtual portfolio. No wallet or signing."""
+import asyncio
+import base64
+from collections import defaultdict,deque
+import gzip
+import json
+import os
+from pathlib import Path
+import struct
+import time
+
+PROGRAM='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
+TAG=bytes([189,219,127,211,78,230,97,238])
+WSOL='So11111111111111111111111111111111111111112'
+ROOT=Path(__file__).resolve().parent
+
+
+def address(raw):
+    alphabet='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+    value=int.from_bytes(raw,'big')
+    result=''
+    while value:
+        value,r=divmod(value,58)
+        result=alphabet[r]+result
+    return '1'*(len(raw)-len(raw.lstrip(b'\0')))+result
+
+
+def trades(logs,now,received=None,lags=None):
+    stack=[]
+    for line in logs:
+        parts=line.split()
+        if len(parts)>=3 and parts[0]=='Program':
+            if parts[2]=='invoke':
+                stack.append(parts[1])
+            elif parts[2] in ('success','failed:') and stack:
+                stack.pop()
+        if not stack or stack[-1]!=PROGRAM or not line.startswith('Program data: '):
+            continue
+        try:
+            raw=base64.b64decode(line[14:],validate=True)
+            if raw[:8]!=TAG:
+                continue
+            mint,amount,qty,buy,user,ts,x,y=struct.unpack_from('<32sQQ?32sqQQ',raw,8)
+            if not x or not y or not amount or not qty or abs(now-ts)>15:
+                continue
+            # New IDL versions append variable-length instruction and shareholder fields.
+            if len(raw)>=262:
+                name_size=struct.unpack_from('<I',raw,258)[0]
+                offset=262+name_size+1+32
+                if len(raw)>=offset+4:
+                    size=struct.unpack_from('<I',raw,offset)[0]
+                    pos=offset+4+34*size
+                    if pos+32>len(raw) or address(raw[pos:pos+32]) not in (WSOL,'1'*32):
+                        continue
+            if lags is not None:lags.append(1000*(received-ts))
+            yield address(mint),(now,address(user),buy,amount/1e9,x/1e9,y/1e6)
+        except (ValueError,struct.error):
+            continue
+
+
+snapshot = b'{}'
+
+
+def validate_mint(value):
+    alphabet='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+    value=value.strip()
+    if not 32 <= len(value) <= 44 or any(ch not in alphabet for ch in value):
+        raise ValueError('Нужен адрес mint Solana в Base58, 32–44 символа.')
+    n=0
+    for ch in value:
+        n=n*58+alphabet.index(ch)
+    if len(value)-len(value.lstrip('1'))+(n.bit_length()+7)//8 != 32:
+        raise ValueError('Адрес должен декодироваться в 32 байта.')
+    return value
+
+
+from agent import Agent,Networks
+from calibration import Shadow
+
+class Monitor:
+    def __init__(self,target=None,limit=None):
+        self.a=Agent(Networks(),limit)
+        self.target=target
+        self.bars=deque(maxlen=20000)
+        self.lags=deque(maxlen=5000)
+        self.speeds=deque(maxlen=500)
+        self.shadow=Shadow()
+        self.status='Подключение'
+        self.count=0
+        self.last=0
+
+    def advance(self,t,bucket):
+        start=time.perf_counter()
+        self.a.live(t,bucket)
+        self.speeds.append(1000*(time.perf_counter()-start))
+        self.shadow.observe(t,bucket)
+        f=self.a.last
+        if f and f['t']==t:self.shadow.forecast(t,f['mint'],f['fill'])
+        for m,rows in bucket.items():
+            self.count+=len(rows)
+            self.last=t
+            self.bars.append((m,[t,rows[-1][-2]/rows[-1][-1]*1e9]))
+        focus=self.target or (self.a.p or {}).get('mint') or (self.a.book[-1]['mint'] if self.a.book else (f or {}).get('mint'))
+        def median(v):return sorted(v)[len(v)//2] if v else None
+        global snapshot
+        data=dict(status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
+            trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
+            prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report())
+        snapshot=json.dumps(data,allow_nan=False).encode()
+        if self.a.events:print(t,self.a.events,flush=True)
+
+async def run(target=None,limit=None,record=False):
+    from websockets.asyncio.client import connect
+    import csv
+    mon=Monitor(target,limit)
+    endpoint=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
+    subscription=dict(jsonrpc='2.0',id=1,method='logsSubscribe',
+                      params=[{'mentions':[PROGRAM]},{'commitment':'confirmed'}])
+    seen=set()
+    recent=deque()
+    bucket=defaultdict(list)
+    second=int(time.time())
+    if record:
+        (ROOT/'data').mkdir(exist_ok=True)
+        path=ROOT/'data'/f'capture_{time.time_ns()}.csv.gz'
+        with gzip.open(path,'xt') as out:
+            csv.writer(out).writerow(['mint','ts','wallet','side','amount_sol','reserve_sol','price_sol'])
+        print('Запись',path,flush=True)
+    def advance():
+        nonlocal second
+        while second<int(time.time()):
+            mon.advance(second,bucket)
+            if bucket and record:
+                with gzip.open(path,'at') as out:
+                    csv.writer(out).writerows((m,t,w,'buy' if b else 'sell',v,x,x/y) for m,rows in bucket.items() for t,w,b,v,x,y in rows)
+            bucket.clear()
+            second+=1
+    backoff=2
+    while True:
+        try:
+            async with connect(endpoint,open_timeout=12,max_size=2**22) as ws:
+                await ws.send(json.dumps(subscription))
+                reply=json.loads(await asyncio.wait_for(ws.recv(),12))
+                if 'result' not in reply: raise RuntimeError('Подписка отклонена')
+                advance()
+                mon.status='На связи'
+                backoff=2
+                while True:
+                    try:
+                        message=json.loads(await asyncio.wait_for(ws.recv(),1))
+                    except asyncio.TimeoutError:
+                        advance()
+                        continue
+                    received=time.time()
+                    advance()
+                    data=message['params']['result']['value']
+                    sig=data['signature']
+                    if data['err'] is not None or sig in seen:continue
+                    seen.add(sig)
+                    recent.append(sig)
+                    if len(recent)>50000:seen.remove(recent.popleft())
+                    for mint,tick in trades(data['logs'],second,received,mon.lags):
+                        if target is None or mint==target:bucket[mint].append(tick)
+        except Exception as exc:
+            mon.status='Переподключение'
+            mon.a.windows.clear()
+            mon.shadow.wait.clear()
+            bucket.clear()
+            print(type(exc).__name__,flush=True)
+            for _ in range(backoff):
+                await asyncio.sleep(1)
+                advance()
+            backoff=min(60,backoff*2)
