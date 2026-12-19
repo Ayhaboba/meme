@@ -148,6 +148,12 @@ main.risk-open > :not(#risk-pane){display:none!important}
   <h2>Оборот по 10 секундам</h2><p id="risk-volume-note"></p>
   <div id="risk-vol" class="risk-volume" aria-label="Объём покупок и продаж по интервалам"></div>
  </section>
+ <section class="panel risk-activity" id="risk20-pane" aria-labelledby="risk20-title">
+  <h2 id="risk20-title">Прогноз по первой минуте</h2>
+  <p id="risk20-context"></p>
+  <div id="risk20-predictions" class="risk-signals"></div>
+  <details id="risk20-details"><summary>Что проверено на истории</summary><p id="risk20-metrics"></p><p id="risk20-data"></p></details>
+ </section>
  <div id="risk-signals" class="risk-signals"></div>
 </section>
 
@@ -562,8 +568,38 @@ function rtext(tag,value,cls){
 function rchip(text,status){const el=rtext('span',text,'risk-chip');if(status)el.dataset.status=status;return el}
 const rnum=(x,d=0)=>Number.isFinite(x)?new Intl.NumberFormat('ru-RU',{maximumFractionDigits:d}).format(x):'—';
 const rsol=x=>Number.isFinite(x)?(x>0&&x<.000001?'<0,000001':rnum(x,6))+' SOL':'—';
+function renderRisk20(){
+ const pilot=RiskArchive?.survival_pilot;
+ const heads=pilot?.pumpdata?.heads, activity=heads?.activity, growth=heads?.growth_conditioned_on_observed_prices;
+ const ex=live?null:pilot?.pumpdata?.archive_example?.activity;
+ const test=activity?.splits?.test, gsplit=growth?.splits||{}, gtotal=['train','validation','test'].map(s=>rnum(gsplit[s]?.n)).join(' / ');
+ const pc=x=>Number.isFinite(x)?rnum(100*x,2)+'%':'—';
+ $('risk20-context').textContent=live
+  ? 'Для текущего токена числа не выдаются: архив использует время блока и не подтверждает полноту и порядок живых признаков.'
+  : 'Исследовательский прогноз на одном отложенном запуске PumpData, не для токена из графика выше. Цель — обмен в архиве около 20-й минуты, не ликвидность и не сигнал BUY.';
+ const item=(title,status,value,note)=>{
+  const box=rtext('article','','risk-signal');
+  box.append(rtext('h3',title),rchip(status,status==='Архив'?'archive':'unavailable'),rtext('strong',value),rtext('p',note));
+  return box;
+ };
+ $('risk20-predictions').replaceChildren(
+    item('Активность на 20-й минуте',ex?'Архив':'Нет оценки',pc(ex?.full_logistic),
+      ex?'Логит на 11 признаках; LightGBM на том же входе: '+pc(ex.lightgbm)+'.'
+      :'В режиме live эта модель не допущена; архивная оценка не подставляется.'),
+    item('Положительный рост к 20-й минуте','Нет оценки','—',
+      growth?'Цены обеих точек известны только в '+gtotal+' окнах обучения / проверки / теста. Замороженный порог примеров не пройден.'
+            :'Нет подтверждённых цен обеих точек для прогноза.'));
+ const m=activity?.metrics;
+ $('risk20-metrics').textContent=m
+   ? 'Поздний отрезок того же дня: '+rnum(test?.n)+' окон, '+rnum(test?.pos)+' с обменом. AP (выше лучше): логит '+rnum(m.full_logistic?.ap,3)
+     +', LightGBM '+rnum(m.lightgbm?.ap,3)+', базовая доля '+rnum(m.prevalence?.ap,3)+'. Это исследование, не проверка на новых днях.'
+   :'Архивные результаты не загружены.';
+ const secondary=pilot?.launchtape?.heads?.activity?.splits;
+ $('risk20-data').textContent=secondary?'В независимом LaunchTape не хватило положительных меток для обучения: '+['train','validation','test'].map(s=>rnum(secondary[s]?.pos)).join(' / ')+'. Пропуски не приравнены к смерти.':'';
+}
 function renderRisk(){
  if(!riskOpen)return;
+ renderRisk20();
  const d=live?(riskFetchFailed?null:L?.launch_risk):RiskArchive;
  const totals=d?.totals||{}, bins=Array.isArray(d?.bins)?d.bins:[];
  $('risk-mint').textContent=d?.mint?'Mint: '+d.mint:live&&L?.target?'Mint: '+L.target:'';

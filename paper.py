@@ -65,7 +65,14 @@ def main():
         archive_predictions=research.archive_example(summary,f"{chart['mint']}:{chart['decision']}")
     research_models=json.dumps(dict(archive=archive_predictions,live=research.evaluate(),chart=chart,cryptomamba_ssm=archive_volatility(chart)),
                               ensure_ascii=False,allow_nan=False).encode()
-    launch_risk=json.dumps(archive_risk(chart),ensure_ascii=False,allow_nan=False).encode()
+    risk_archive=archive_risk(chart)
+    try:
+        # Fixed aggregate research report; standard startup does not import ML
+        # libraries, deserialize weights or download third-party tapes.
+        risk_archive['survival_pilot']=json.loads((ROOT/'research/launch_survival/archive.json').read_text())
+    except (OSError,ValueError,TypeError):
+        risk_archive['survival_pilot']=None
+    launch_risk=json.dumps(risk_archive,ensure_ascii=False,allow_nan=False).encode()
     root=ROOT/'reports'
     examples=gzip.decompress((root/'examples.json.gz').read_bytes())
     summary=(root/'results.json').read_bytes()

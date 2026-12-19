@@ -1,0 +1,11 @@
+{
+  "source": "PumpData 2026-10-15 shard 3/4; dataset archive clock",
+  "revision": "979139ed1d5b827ea0c137e979d522481b97dbe8",
+  "path_hashes": {
+    "trade": "72415200d146b7b0040097f9924c319d56ce80ce405c5266d4d64c25e5eb1052",
+    "launch": "04a6f8ace521b583293f681a04b4668511d71d5f8223770c957d27cf9d1c3b5c",
+    "graduation": "c306bc7d86bd541f4ddca7fed1ef3099abb6482cd8e78cf935e8fdb02b203b8e"
+  },
+  "boundaries_seconds": [1792097304, 1792101480, 1792104600, 1792108800],
+  "selection": "Last physical shard chosen a priori for bounded downloads; first shared boundary second excluded. Source claims a full day's landed archive; this pilot verifies global observed seconds in the same fixed windows, not per-token completeness. Only previously explicitly native create and native curve rows. Competing completion/migration and chronological censoring unchanged. Price is the archived post-trade virtual reserve ratio, diagnostic and not executable. Block-time ordering only; no receiver/proof parity. Existing same-day development archive, no new evidence out-of-sample by calendar day."
+}

@@ -1,0 +1,165 @@
+{
+  "launchtape": {
+    "archive_example": {},
+    "audit": {
+      "censorship": {
+        "ambiguous_event_order": 464,
+        "competing_completion_or_migration": 29,
+        "growth_no_outcome_price": 617,
+        "growth_no_reference_price": 8,
+        "invalid_or_other_quote_event": 13,
+        "known_drop_interval": 500,
+        "purged_boundary": 2442,
+        "unproven_source_native_create": 339
+      },
+      "declared_gap_durations_ms": [
+        121307
+      ],
+      "source_rows": {
+        "adopt": 2978,
+        "complete": 105,
+        "create": 4416,
+        "end": 6358,
+        "gap": 1,
+        "invalid_trade_identity": 27884,
+        "migrate": 121,
+        "trade": 456540
+      }
+    },
+    "contract": "launch-survival-v1",
+    "heads": {
+      "activity": {
+        "splits": {
+          "test": {
+            "n": 247,
+            "pos": 7
+          },
+          "train": {
+            "n": 215,
+            "pos": 3
+          },
+          "validation": {
+            "n": 167,
+            "pos": 2
+          }
+        },
+        "state": "insufficient_label_classes"
+      },
+      "growth_conditioned_on_observed_prices": {
+        "splits": {
+          "test": {
+            "n": 3,
+            "pos": 1
+          },
+          "train": {
+            "n": 1,
+            "pos": 1
+          },
+          "validation": {
+            "n": 0,
+            "pos": 0
+          }
+        },
+        "state": "insufficient_label_classes"
+      }
+    },
+    "model": "lightgbm",
+    "sha256": "5ecb0e31a6b1050584594d02e6e5ce339407db4b9c6d9a8e63bbd80b53c8d93e"
+  },
+  "pumpdata": {
+    "archive_example": {
+      "activity": {
+        "full_logistic": 0.04116967920572994,
+        "lightgbm": 0.030570397261827708
+      }
+    },
+    "audit": {
+      "censorship": {
+        "competing_completion_or_migration": 24,
+        "growth_no_outcome_price": 4082,
+        "growth_no_reference_price": 33,
+        "invalid_or_other_quote_event": 30,
+        "purged_boundary": 2485,
+        "unproven_source_native_create": 1022
+      },
+      "empty_global_curve_seconds": 3,
+      "source_rows": {
+        "landed_curve_rows": 698416,
+        "launch_index_rows": 46540,
+        "launches_in_partition": 7750,
+        "raw_rows": 7015687
+      }
+    },
+    "contract": "launch-survival-v1",
+    "heads": {
+      "activity": {
+        "metrics": {
+          "full_logistic": {
+            "ap": 0.2674208306409696,
+            "auc": 0.8326139951244854,
+            "brier": 0.02425616822510724,
+            "brier_calibrated_validation": 0.02391112063631108,
+            "logloss_calibrated_validation": 0.10022091085983115
+          },
+          "lightgbm": {
+            "ap": 0.16906856640606768,
+            "auc": 0.8470507133437237,
+            "brier": 0.02615333874121561,
+            "brier_calibrated_validation": 0.025409523743018355,
+            "logloss_calibrated_validation": 0.10455042672471691
+          },
+          "prevalence": {
+            "ap": 0.028044280442804426,
+            "auc": 0.5,
+            "brier": 0.027283486953682646,
+            "brier_calibrated_validation": 0.027259243011147405,
+            "logloss_calibrated_validation": 0.1279039957892164
+          },
+          "volume_logistic": {
+            "ap": 0.16350947283471765,
+            "auc": 0.7980058346321385,
+            "brier": 0.025847166023588674,
+            "brier_calibrated_validation": 0.025578904859857705,
+            "logloss_calibrated_validation": 0.10934631068753556
+          }
+        },
+        "splits": {
+          "test": {
+            "n": 1355,
+            "pos": 38
+          },
+          "train": {
+            "n": 1828,
+            "pos": 42
+          },
+          "validation": {
+            "n": 1006,
+            "pos": 27
+          }
+        },
+        "state": "scored"
+      },
+      "growth_conditioned_on_observed_prices": {
+        "splits": {
+          "test": {
+            "n": 28,
+            "pos": 9
+          },
+          "train": {
+            "n": 27,
+            "pos": 11
+          },
+          "validation": {
+            "n": 19,
+            "pos": 7
+          }
+        },
+        "state": "insufficient_label_classes"
+      }
+    },
+    "model": "lightgbm",
+    "sha256": "72415200d146b7b0040097f9924c319d56ce80ce405c5266d4d64c25e5eb1052"
+  },
+  "source_name": "PumpData · 15 октября 2026 UTC",
+  "source_url": "https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample/tree/979139ed1d5b827ea0c137e979d522481b97dbe8"
+}

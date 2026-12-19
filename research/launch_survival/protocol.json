@@ -1,0 +1,15 @@
+{
+  "source": "LaunchTape curvetape 2026-10-13 14:00–16:00 UTC",
+  "revision": "791aeee832cb9a10f55361f10972b33272c857f8",
+  "sha256": "5ecb0e31a6b1050584594d02e6e5ce339407db4b9c6d9a8e63bbd80b53c8d93e",
+  "boundaries_seconds": [1791900000, 1791903180, 1791905040, 1791907200],
+  "observation_ms": 60000,
+  "reference_from_ms": 50000,
+  "label_from_ms": 1170000,
+  "label_point_ms": 1200000,
+  "label_until_ms": 1230000,
+  "global_nonempty_anchor_fraction": 0.95,
+  "minimum_model_fit_class": 15,
+  "seed": 71923,
+  "note": "Frozen before reading full source outcomes. Native Pump.fun curve only (source convention). Sources do not prove on-chain completeness. Explicit dropouts anywhere in 20.5m interval, unresolved native origin, mixed quote, or completion/migration before assessment are censored. Grow if closest observation within fixed assessment interval to 20m is above fresh price reference; use earlier timestamp for a tie, then transaction order. This estimates observed archive activity/growth, never tradability, P&L or BUY. Same-day chronological development, not independent validation."
+}
