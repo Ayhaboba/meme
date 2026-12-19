@@ -77,6 +77,9 @@ def validate_mint(value):
 from agent import Agent,Networks
 from controls import apply,configure
 from calibration import Shadow
+from oracle import features, FEATURES
+import hashlib
+import uuid
 
 class Monitor:
     def __init__(self,target=None,limit=None):
@@ -91,6 +94,21 @@ class Monitor:
         self.status='Подключение'
         self.count=0
         self.last=0
+        self.logpath=None
+        if target:
+            folder=ROOT/'data'/'sessions'
+            folder.mkdir(parents=True,exist_ok=True)
+            self.logpath=folder/(str(time.time_ns())+'_'+target+'.jsonl')
+            weights={}
+            for profile,folder in [(20,ROOT),(100,ROOT/'usd100')]:
+                weights[str(profile)]={name:hashlib.sha256((folder/(name+'.npz')).read_bytes()).hexdigest() for name in ('multi','entry','exit')}
+            self.write_log(dict(type='session',schema=1,session_id=uuid.uuid4().hex,mint=target,created_ns=time.time_ns(),feature_names=FEATURES,weights_sha256=weights))
+            print('Журнал решений',self.logpath,flush=True)
+
+    def write_log(self,record):
+        if self.logpath:
+            with self.logpath.open('a',encoding='utf-8') as stream:
+                stream.write(json.dumps(record,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n')
 
     def advance(self,t,bucket):
         start=time.perf_counter()
@@ -106,6 +124,25 @@ class Monitor:
             sh.observe(t,bucket)
             if a.last and a.last['t']==t:sh.forecast(t,a.last['mint'],a.last['fill'])
         f=self.a.last
+        if self.logpath:
+            records={}
+            rows=bucket.get(self.target,[])
+            for profile,a in self.agents.items():
+                prediction=None
+                feature_values=None
+                if rows:
+                    feature_values=features(list(a.windows[self.target]),t)
+                    import numpy as np
+                    pred,prior=a.nets.forecast(np.asarray([feature_values],dtype='f'))
+                    prediction={'multi':pred[0].tolist(),'entry':prior[0].tolist()}
+                p=a.p
+                records[str(profile)]={'action':a.note,'events':a.events,'features':feature_values,
+                    'prediction':prediction,'selected':a.last if a.last and a.last['t']==t else None,
+                    'position':None if not p else {k:p.get(k) for k in ('mint','size','due','buy','exit_due','deadline')},
+                    'review':p['rec']['reviews'][-1] if p and p['rec']['reviews'] and p['rec']['reviews'][-1]['t']==t else None,
+                    'summary':a.summary()}
+            self.write_log(dict(type='tick',t=t,recorded_ns=time.time_ns(),status=self.status,config=c,
+                trades=[list(r) for r in rows],profiles=records))
 
         for m,rows in bucket.items():
             self.count+=len(rows)
