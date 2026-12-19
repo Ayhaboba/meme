@@ -55,6 +55,10 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 .comparebox .splitnote{line-height:1.55;margin-bottom:8px}
 .comparebox #compare-status{color:#d8e6d9;margin-bottom:9px}
 .comparebox #compare-detail{margin:6px 0;font-size:11px;overflow-wrap:anywhere}
+.rpc-details{margin:8px 0 11px;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
+.rpc-details ul{padding-left:17px;margin:5px 0 9px}
+.rpc-details .rpc-head{margin:8px 0 3px;color:#d8e6d9;font-weight:650}
+.rpc-details summary{cursor:pointer;color:var(--lime)}
 .compare-options{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}
 .compare-options label{display:flex;gap:5px;align-items:center;color:var(--mut);font-size:11px;min-width:0}
 .compare-options select{font-size:11px;padding:5px}
@@ -121,7 +125,9 @@ nav button#models-jump{color:var(--lime)}
 <aside id="model-compare" class="comparebox" hidden aria-labelledby="compare-title">
 <div class="eyebrow" id="compare-kicker">Общий снимок · отдельные веса</div>
 <h2 id="compare-title">Сравнение прогнозов</h2>
-<p class="splitnote" id="compare-status"></p><p id="compare-detail"></p><div id="live-models-host"></div>
+<p class="splitnote" id="compare-status"></p><p id="compare-detail"></p>
+<details class="rpc-details" id="rpc-details" hidden><summary>Отказы и проверка RPC</summary><div id="rpc-breakdown"></div></details>
+<div id="live-models-host"></div>
 <div id="compare-data" hidden>
 <div class="compare-options"><label>Горизонт <select id="compare-horizon" aria-label="Горизонт сравнения"></select></label><label>Уровень лота <select id="compare-lot" aria-label="Уровень лота"><option value="0">Нижний</option><option value="1" selected>Средний</option><option value="2">Верхний</option></select></label></div>
 <div class="model-cards" id="model-cards"></div>
@@ -302,10 +308,26 @@ const rejectionNames={
  ambiguous_slot:'Неизвестен порядок в слоте', regressed_slot:'Устаревший слот',
  stale_decision_tick:'Секунда решения закрылась', stale_at_decision:'Котировка устарела',
  clock_order_unproved:'Нельзя доказать доступность по времени', connection_gap:'Разрыв связи',
- rpc_failure:'Ошибка RPC', finalized_transaction_unavailable:'Финализированная транзакция недоступна',
+ rpc_failure:'Неуточнённая ошибка RPC', rpc_timeout:'Таймаут HTTPS RPC',
+ rpc_http_429:'HTTP 429 · лимит провайдера', rpc_transport:'Ошибка соединения HTTPS',
+ rpc_http_redirect:'Перенаправление HTTPS', rpc_http_other:'Другая ошибка HTTP',
+ rpc_version_unsupported:'RPC −32015 · версия транзакции не поддерживается запросом',
+ rpc_json_error:'Другая ошибка JSON-RPC', rpc_malformed_response:'Некорректный ответ RPC',
+ rpc_oversize_response:'Слишком большой ответ RPC', rpc_body:'Получены данные транзакции (не допуск)',
+ finalized_transaction_unavailable:'RPC вернул null · финализированная запись недоступна',
  outside_observation_second:'Доказательство пришло после секунды наблюдения',
  no_exact_finalized_sol_proof:'Нет точного доказательства Pump.fun/SOL',
- proof_mismatch:'Котировка не совпала с доказательством', ambiguous_trade:'Неоднозначный обмен',
+ proof_mismatch:'Котировка не совпала с доказательством',
+ proof_logs_mismatch:'Логи HTTP и подписки не совпали', proof_trade_count:'Неоднозначное число обменов в доказательстве',
+ proof_invalid_transaction:'Неполные или некорректные данные транзакции',
+ proof_transaction_identity_mismatch:'Не совпал слот или подпись транзакции',
+ proof_transaction_failed:'Транзакция завершилась ошибкой', proof_incomplete_instruction_trace:'Неполный список инструкций RPC',
+ proof_unverified_pump_call_trace:'Не доказана полнота вызовов Pump.fun',
+ proof_requires_json_parsed_rpc:'Не разобраны инструкции RPC', proof_unsupported_target_instruction:'Неизвестная инструкция Pump.fun',
+ proof_invalid_instruction_quote:'Некорректная валюта котировки', proof_ambiguous_swap:'Несколько возможных обменов',
+ proof_no_supported_swap:'Не найден поддерживаемый обмен', proof_direction_mismatch:'Сторона обмена не совпала',
+ proof_non_SOL_denied:'Не SOL-котировка', proof_local_parse_error:'Ошибка локальной проверки структуры',
+ ambiguous_trade:'Неоднозначный обмен',
  superseded_slot:'Пришёл более новый слот', incomplete_or_reverted_trace:'Неполный или отменённый вызов',
  slot_capacity:'Лимит записей слота', bucket_overflow:'Переполнен буфер секунды',
  receipt_bucket_mismatch:'Другая секунда получения', untrusted_transport:'Неподтверждённый транспорт',
@@ -364,6 +386,46 @@ function showResearchModels({isLive,preview=false}){
   if(Number.isFinite(m.horizon_s)&&Number.isFinite(m.lot_usd))add(card,'small',m.horizon_s+' с от входа · лот '+money2(m.lot_usd));
  }
 }
+function renderRpcDetails(gate){
+ const details=$('rpc-details'), host=$('rpc-breakdown');
+ details.hidden=!gate;if(!gate)return;
+ if(!details.open)return;
+ const frag=document.createDocumentFragment();
+ function text(tag,value,cls){
+  const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;frag.append(node);return node;
+ }
+ function rows(counts){
+  const pairs=Object.entries(counts||{}).filter(([,n])=>Number.isSafeInteger(n)&&n>0).sort((a,b)=>b[1]-a[1]);
+  if(!pairs.length){text('p','Пока нет.');return;}
+  const list=text('ul','');
+  for(const [key,n] of pairs){
+   const li=document.createElement('li');
+   const label=Object.hasOwn(rejectionNames,key)?rejectionNames[key]:/^rpc_http_[45]\d{2}$/.test(key)?'HTTP '+key.slice(-3):'Другая причина';
+   li.textContent=label+': '+n;list.append(li);
+  }
+ }
+ text('p','Отказ в допуске котировки для демосделок','rpc-head');
+ text('p','Каждому отклонённому кандидату соответствует одна причина. CryptoMamba использует другой поток наблюдений.');
+ rows(gate.rejection_totals);
+ if(gate.candidate_rate?.closed_seconds){
+  const rate=gate.candidate_rate;
+  text('p','Кандидаты/с: среднее '+rate.mean+' · пик '+rate.peak+' ('+rate.closed_seconds+' закрытых секунд, включая пустые).');
+ }
+ const req=gate.proof_requests;
+ if(req){
+  text('p','Результат HTTP-проверок · getTransaction / finalized','rpc-head');
+  text('p','Запущено '+req.submitted+' · завершено '+req.completed+' · выполняется '+req.inflight+'. Ответ после дедлайна не отменяет отказ.');
+  rows(req.outcomes);
+  function timing(label,value,n){
+   if(value&&n>0)text('p',label+': '+value.p50_ms+' / '+value.p90_ms+' / '+value.p99_ms+' мс (p50/p90/p99; n='+n+', последние записи).');
+  }
+  timing('От получения до начала запроса',req.receipt_to_start,req.timing_samples);
+  timing('Длительность запроса',req.duration,req.timing_samples);
+  timing('От получения до готового доказательства',req.receipt_to_proof,req.proof_timing_samples);
+ }
+ host.replaceChildren(frag);
+}
+$('rpc-details').ontoggle=()=>{if(live&&L&&!L.preview_models)renderRpcDetails(L.diagnostics?.curve_quote_gate)};
 function renderCompare(){
  if(!live)return;
  const frame=L.comparison?.mint===L.focus?L.comparison:null, sample=!!L.preview_models, gate=L.diagnostics?.curve_quote_gate;
@@ -378,9 +440,8 @@ function renderCompare(){
  if(frame)detail='Снимок '+clock(frame.t)+' UTC'+(!sample&&L.t>frame.t?' · '+(L.t-frame.t)+' с назад':'');
  if(!sample&&gate){
   detail+=(detail?' · ':'')+'Котировки: получено '+gate.observed+' · допущено '+gate.admitted+' · отклонено '+gate.rejected;
-  const rejected=Object.entries(gate.rejection_totals||{}).sort((a,b)=>b[1]-a[1]).slice(0,2);
-  if(rejected.length)detail+=' · '+rejected.map(([k,n])=>(rejectionNames[k]||k)+' '+n).join(' · ');
  }
+ renderRpcDetails(sample?null:gate);
  $('compare-status').textContent=state;$('compare-detail').textContent=detail;
  $('compare-data').hidden=!frame;
  if(!frame)return;

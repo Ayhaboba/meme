@@ -283,7 +283,8 @@ async def run(target=None,limit=None,record=False,monitor=None):
             eligible,trace=quotes.close_tick(second)
             diag=mon.diagnostics['curve_quote_gate']
             diag.update(quotes.total)
-            diag.update(last_rejected=trace['rejected'],rejection_totals=dict(quotes.reasons),clock_id=quotes.clock.run_id)
+            diag.update(last_rejected=trace['rejected'],rejection_totals=dict(quotes.reasons),
+                        proof_requests=quotes.proof_stats(),candidate_rate=quotes.candidate_rates(),clock_id=quotes.clock.run_id)
             mon.advance(second,eligible,chart_bucket=bucket,curve_clock=trace,vol_rows=vol_rows)
             if record and (trace['observed'] or trace['followups']):
                 with gzip.open(clockpath,'at',encoding='utf-8') as out:
@@ -320,7 +321,7 @@ async def run(target=None,limit=None,record=False,monitor=None):
                         continue
                     advance()
                     if message.get('method')!='logsNotification' or message.get('params',{}).get('subscription')!=subscription_id:
-                        print('Ответ RPC:',json.dumps(message,ensure_ascii=False)[:500],flush=True)
+                        print('Неожиданное сообщение подписки RPC.',flush=True)
                         continue
                     data=message['params']['result']['value']
                     mon.diagnostics['notifications']+=1
@@ -369,7 +370,7 @@ async def run(target=None,limit=None,record=False,monitor=None):
                 if 'cryptomamba_ssm' in frame:
                     frame['cryptomamba_ssm']=empty_volatility('Подписка оборвалась. Собираем новое окно.', 'stale')
                     snapshot=json.dumps(frame,allow_nan=False).encode()
-            mon.diagnostics['last_error']=f'{type(exc).__name__}: {exc}'[:300]
+            mon.diagnostics['last_error']=type(exc).__name__  # Exception text can contain a private endpoint URL.
             for a in mon.agents.values():a.windows.clear()
             for sh in mon.shadows.values():sh.wait.clear()
             bucket.clear()

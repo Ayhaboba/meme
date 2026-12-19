@@ -28,29 +28,34 @@ def get_finalized(signature):
     return json.loads(payload)
 
 
-def verify_quote(mint, packet, rpc):
+def verify_quote(mint, packet, rpc, *, diagnostic=None):
     """The caller obtained RPC over trusted HTTPS in this session, not from disk."""
+    def reject(code):
+        if diagnostic is not None:
+            diagnostic(code)
+        return None
+
     from feed import trades
     rx, wall, slot, signature, logs = packet
     try:
         # Exact agreement with the WS transaction is necessary; a denomination
         # witness for a different event may not price this one.
         if rpc['result']['meta']['logMessages'] != logs:
-            return None
+            return reject('proof_logs_mismatch')
         found = [row for m, row in trades(logs, wall) if m == mint]
         if len(found) != 1:
-            return None
+            return reject('proof_trade_count')
         row = found[0]
         p = proof(rpc, mint=mint, slot=slot, signature=signature, side='buy' if row[2] else 'sell')
         if p['asset'] != 'SOL':
-            return None
+            return reject('proof_'+p['reason'])
         qid = digest([slot, signature, p['outer_instruction'], p['inner_instruction'], mint])
         return dict(mint=mint, venue='pump_curve', asset='SOL', slot=slot, signature=signature,
                     outer_instruction=p['outer_instruction'], inner_instruction=p['inner_instruction'],
                     quote_identity_sha256=qid, proof_sha256=p['evidence_sha256'],
                     reserve_sol=row[-2], reserve_token=row[-1], quote_received_ns=rx)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
-        return None
+        return reject('proof_local_parse_error')
 
 
 class Consumer:

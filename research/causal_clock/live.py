@@ -4,11 +4,12 @@ WS rows remain observations. A worker checks exact finalized transaction data;
 only its consumer on the feed's event loop may publish a proved row. An older
 bucket is never reopened, even to insert a genuine subsequently proven quote.
 """
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from time import time
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 
@@ -19,6 +20,7 @@ MAX_IN_FLIGHT = 2
 MAX_LOOKUPS_SECOND = 2
 MAX_BUFFER = 1024
 MAX_DETAILS = 128
+TIMING_SAMPLES = 512
 NS = 1_000_000_000
 
 
@@ -28,18 +30,46 @@ def trusted_transport(url, secure, local):
                 (p.scheme == local and p.hostname in ('localhost','127.0.0.1','::1'))))
 
 
+class ProofRPCError(ValueError):
+    """Report only a fixed reason code; never save server messages or URLs."""
+
+
 def finalized_lookup(endpoint, signature):
     body = json.dumps({'jsonrpc':'2.0','id':1,'method':'getTransaction', 'params':
         [signature, {'encoding':'jsonParsed','commitment':'finalized','maxSupportedTransactionVersion':0}]}).encode()
     req = Request(endpoint, data=body, headers={'Content-Type':'application/json'})
-    with urlopen(req, timeout=.65) as response:
-        if response.geturl() != endpoint: raise ValueError('redirected proof endpoint')
-        data = response.read(4 * 1024**2 + 1)
+    try:
+        with urlopen(req, timeout=.65) as response:
+            if response.geturl() != endpoint: raise ProofRPCError('rpc_http_redirect')
+            data = response.read(4 * 1024**2 + 1)
+    except HTTPError as exc:
+        # Keep only a valid numeric status, not an arbitrary message or URL.
+        status = exc.code
+        raise ProofRPCError(f'rpc_http_{status}' if type(status) is int and 400 <= status <= 599
+                            else 'rpc_http_other') from None
+    except TimeoutError:
+        raise ProofRPCError('rpc_timeout') from None
+    except URLError as exc:
+        code = 'rpc_timeout' if isinstance(exc.reason, TimeoutError) else 'rpc_transport'
+        raise ProofRPCError(code) from None
+    except OSError:
+        raise ProofRPCError('rpc_transport') from None
     if len(data) > 4 * 1024**2:
-        raise ValueError('oversize')
-    result = json.loads(data)
-    if not isinstance(result,dict) or result.get('id') != 1 or result.get('error') is not None:
-        raise ValueError('no matching RPC result')
+        raise ProofRPCError('rpc_oversize_response')
+    try:
+        result = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ProofRPCError('rpc_malformed_response') from None
+    if not isinstance(result,dict) or result.get('id') != 1:
+        raise ProofRPCError('rpc_malformed_response')
+    if result.get('error') is not None:
+        err = result['error']
+        code = err.get('code') if isinstance(err,dict) else None
+        if type(code) is not int:
+            raise ProofRPCError('rpc_malformed_response')
+        raise ProofRPCError('rpc_version_unsupported' if code == -32015 else 'rpc_json_error')
+    if 'result' not in result or (result['result'] is not None and not isinstance(result['result'],dict)):
+        raise ProofRPCError('rpc_malformed_response')
     return result
 
 
@@ -65,8 +95,13 @@ class LiveQuotes:
         self.trusted = trusted
         self.pool = ThreadPoolExecutor(max_workers=MAX_IN_FLIGHT, thread_name_prefix='curve-proof')
         self.inflight = 0
+        self.attempts_started = 0
         self.total = Counter()
         self.reasons = Counter()
+        self.rpc_outcomes = Counter()
+        self.rpc_timings = deque(maxlen=TIMING_SAMPLES)
+        self.proof_timings = deque(maxlen=TIMING_SAMPLES)
+        self.closed_seconds = self.peak_candidates = 0
         self.rows, self.late = [], []
         self.overflow = self.late_overflow = 0
         self.calls = 0
@@ -79,24 +114,74 @@ class LiveQuotes:
         else: self.late_overflow += 1
 
     def _verify(self, mint, packet):
-        try: rpc=self.lookup(packet[3])
+        start = self.clock.stamp()
+        try:
+            rpc = self.lookup(packet[3])
+        except ProofRPCError as exc:
+            code = str(exc)
+            end = self.clock.stamp()
+            return None, None, code, code, start, end, None
         except (OSError,ValueError,TypeError,KeyError,IndexError,RecursionError):
-            return None,None,'rpc_failure'
+            end = self.clock.stamp()
+            return None, None, 'rpc_failure', 'rpc_failure', start, end, None
+        end = self.clock.stamp()
         if not isinstance(rpc,dict) or not isinstance(rpc.get('result'),dict):
-            return None,None,'finalized_transaction_unavailable'
-        q=verify_quote(mint,packet,rpc)
-        return (q,self.clock.stamp(),'proved') if q else (None,None,'no_exact_finalized_sol_proof')
+            reason = 'finalized_transaction_unavailable'
+            return None, None, reason, reason, start, end, None
+        slot = rpc['result'].get('slot')
+        proof_slot = slot if type(slot) is int and slot >= 0 else None
+        reject = []
+        try:
+            q = verify_quote(mint,packet,rpc,diagnostic=reject.append)
+        except Exception:
+            return None, None, 'proof_worker_failure', 'rpc_body', start, end, proof_slot
+        return (q, self.clock.stamp() if q else None,
+                'proved' if q else (reject[0] if reject else 'no_exact_finalized_sol_proof'), 'rpc_body', start, end, proof_slot)
+
+    def proof_stats(self):
+        def stats(values):
+            values = sorted(values)
+            def percentile(p):
+                return round(values[max(0,(len(values)*p+99)//100-1)] / 1_000_000, 2)
+            return {'p50_ms':percentile(50),'p90_ms':percentile(90),'p99_ms':percentile(99)}
+        return dict(submitted=self.attempts_started,completed=sum(self.rpc_outcomes.values()),
+                    inflight=self.inflight, outcomes=dict(self.rpc_outcomes),
+                    timing_samples=len(self.rpc_timings),
+                    receipt_to_start=stats(v[0] for v in self.rpc_timings) if self.rpc_timings else None,
+                    duration=stats(v[1] for v in self.rpc_timings) if self.rpc_timings else None,
+                    proof_timing_samples=len(self.proof_timings),
+                    receipt_to_proof=stats(self.proof_timings) if self.proof_timings else None)
+
+    def candidate_rates(self):
+        return dict(closed_seconds=self.closed_seconds,
+                    mean=round(self.total['observed']/self.closed_seconds,3) if self.closed_seconds else None,
+                    peak=self.peak_candidates)
 
     def _publish(self, row, future):
         self.inflight -= 1
-        try: q, proof_ready, outcome = future.result()
-        except Exception: q, proof_ready, outcome = None,None,'proof_worker_failure'
+        attempt = {}
+        # A post-deadline read counts only here. It cannot change the gate result.
+        try:
+            q, proof_ready, outcome, rpc_outcome, start, end, proof_slot = future.result()
+        except Exception:
+            q, proof_ready, outcome = None,None,'proof_worker_failure'
+            self.rpc_outcomes['proof_worker_failure'] += 1
+        else:
+            self.rpc_outcomes[rpc_outcome] += 1
+            if row['audit']['received'][0] == start[0] == end[0]:
+                wait, duration = start[1]-row['audit']['received'][1], end[1]-start[1]
+                if wait >= 0 and duration >= 0:
+                    self.rpc_timings.append((wait,duration))
+                    if proof_ready is not None and proof_ready[0] == start[0] and proof_ready[1] >= end[1]:
+                        self.proof_timings.append(proof_ready[1] - row['audit']['received'][1])
+            attempt.update(lookup_started=start,lookup_finished=end,rpc_outcome=rpc_outcome,proof_slot=proof_slot)
         # Publication is observed on the consuming event loop, not in the RPC worker.
         published = self.clock.stamp() if q is not None else None
         if row['closed']:
             self._audit(row, dict(proof_ready=proof_ready,published=published,proof_outcome=outcome,
-                                  reason='completed_after_close' if q else 'unproved_after_close'))
+                                  reason='completed_after_close' if q else 'unproved_after_close', **attempt))
             return
+        row['audit'].update(attempt)
         if not q:
             row['reason'] = outcome
             return
@@ -149,7 +234,7 @@ class LiveQuotes:
             self.latest_slots[mint]=(slot,sig)
             if self.calls >= MAX_LOOKUPS_SECOND or self.inflight >= MAX_IN_FLIGHT:
                 row['reason']='proof_budget'; continue
-            self.calls += 1; self.inflight += 1
+            self.calls += 1; self.inflight += 1; self.attempts_started += 1
             future = loop.run_in_executor(self.pool,self._verify,mint,packet)
             future.add_done_callback(lambda f,r=row:self._publish(r,f))
 
@@ -175,6 +260,8 @@ class LiveQuotes:
         observed = len(self.rows)+self.overflow
         if self.overflow: rejects['bucket_overflow'] += self.overflow
         self.total.update(observed=observed,admitted=len(accepted),rejected=observed-len(accepted))
+        self.closed_seconds += 1
+        self.peak_candidates = max(self.peak_candidates,observed)
         self.reasons.update(rejects)
         report=dict(schema=1,clock_id=self.clock.run_id,decision=decision,observed=observed,admitted=len(accepted),
                     rejected=dict(rejects),quotes=details,details_omitted=observed-len(details),
