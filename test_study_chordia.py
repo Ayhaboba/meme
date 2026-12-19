@@ -1,6 +1,6 @@
 import unittest
 
-from study_chordia import (STAKE, bars, carried_quote, execution, imbalance,
+from study_chordia import (STAKE, bars, carried_quote, delta_interval, execution, imbalance,
                            ledger, schedule, strict_quote)
 
 
@@ -38,3 +38,14 @@ class ChordiaTests(unittest.TestCase):
         self.assertEqual(p['cash_blocked'],9)
         self.assertEqual(p['known_pnl_usd'],0)
         self.assertAlmostEqual(p['stress_cash_usd'],20.-26*STAKE)
+
+    def test_paired_contrast_integrates_all_random_alternatives(self):
+        # Choosing the first alternative gives +$0.75/slot; choosing the
+        # second gives -$0.75/slot. Exact uniform contrast is zero.
+        signal=[(10,'no_entry',None),(910,'no_entry',None)]
+        alternatives=[[(t,'unknown_exit',None),(t,'priced',STAKE)]
+                      for t,_,_ in signal]
+        self.assertEqual(delta_interval(signal,alternatives),
+                         dict(blocks=2,mean=0.,low=0.,high=0.))
+        with self.assertRaisesRegex(ValueError,'clock-matched'):
+            delta_interval(signal,[alternatives[1],alternatives[0]])

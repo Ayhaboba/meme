@@ -129,23 +129,33 @@ def ledger(trades, capture=False, finite=True):
         stress_cash_usd=cash,stress_drawdown=max_dd,series=points)
 
 
-def delta_interval(a,b):
-    # All scheduled matched opportunities, before finite-budget stop; paired by clock.
+def stress_value(status, pnl):
+    if status == 'priced':
+        return pnl
+    if status == 'unknown_exit':
+        return -STAKE
+    if status == 'no_entry':
+        return 0.
+    raise ValueError(f'unknown execution status: {status}')
+
+
+def delta_interval(signal, alternatives):
+    # Compare against the exact conditional mean of uniform matched random,
+    # not a single lucky/unlucky control draw. Before finite-budget stop.
     bucket=defaultdict(lambda:[0,0.])
-    def value(s,p):
-        return p if s=='priced' else -STAKE if s=='unknown_exit' else 0.
-    for (t,s,p),(u,r,q) in zip(a,b,strict=True):
-        assert t==u
+    for (t,status,pnl), others in zip(signal,alternatives,strict=True):
+        if not others or any(u != t for u,_,_ in others):
+            raise ValueError('control must be nonempty and clock-matched')
         block=bucket[t//900]
         block[0]+=1
-        block[1]+=value(s,p)-value(r,q)
+        block[1]+=stress_value(status,pnl)-sum(stress_value(r,q) for _,r,q in others)/len(others)
     z=np.array(list(bucket.values()))
     if len(z)<2:
-        return {'blocks':len(z),'low':None,'high':None}
+        return {'blocks':len(z),'mean':float(z[:,1].sum()/z[:,0].sum()) if len(z) else None,'low':None,'high':None}
     rng=np.random.default_rng(SEED)
     sample=z[rng.integers(len(z),size=(4000,len(z)))]
     low,high=np.quantile(sample[:,:,1].sum(1)/sample[:,:,0].sum(1),[.025,.975])
-    return {'blocks':len(z),'low':float(low),'high':float(high)}
+    return {'blocks':len(z),'mean':float(z[:,1].sum()/z[:,0].sum()),'low':float(low),'high':float(high)}
 
 
 def run_policy(tapes,slots,mode,monte_carlo=False):
@@ -164,19 +174,19 @@ def run_policy(tapes,slots,mode,monte_carlo=False):
     if not monte_carlo or not pairs:
         return out
     rng=np.random.default_rng(SEED)
-    summaries=[]; exact=None; sample_series=None
+    summaries=[]; sample_series=None
+    exact=delta_interval(signal,[[trade(t,m) for m in others] for t,_,others in pairs])
     for i in range(DRAWS):
         random=[trade(t,others[int(rng.integers(len(others)))]) for t,_,others in pairs]
         roll=ledger(random,capture=i==0)
         if i==0:
-            exact=delta_interval(signal,random)
             sample_series=roll['series']
         summaries.append([roll[k] for k in ('attempts','priced','unknown','known_pnl_usd','stress_pnl_usd')])
     arr=np.array(summaries)
     out.update(random_trials=DRAWS,random_distribution=arr.tolist(),random_sample_series=sample_series,
         random_p05_p50_p95={k:np.quantile(arr[:,i],[.05,.5,.95]).tolist() for i,k in enumerate(
             ('attempts','priced','unknown','known_pnl_usd','stress_pnl_usd'))},
-        paired_signal_minus_first_random_stress_usd_per_slot_95=exact)
+        paired_signal_minus_expected_random_stress_usd_per_slot_95=exact)
     return out
 
 
