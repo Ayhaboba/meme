@@ -94,6 +94,7 @@ class Monitor:
         self.status='Подключение'
         self.count=0
         self.last=0
+        self.diagnostics=dict(notifications=0, pump_events=0, target_events=0, last_notification=None, last_error=None)
         self.logpath=None
         if target:
             folder=ROOT/'data'/'sessions'
@@ -157,7 +158,7 @@ class Monitor:
         global snapshot
         data=dict(config=c,status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
-            prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report())
+            prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
         snapshot=json.dumps(data,allow_nan=False).encode()
         if self.a.events:print(t,self.a.events,flush=True)
 
@@ -167,7 +168,8 @@ async def run(target=None,limit=None,record=False):
     mon=Monitor(target,limit)
     endpoint=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
     subscription=dict(jsonrpc='2.0',id=1,method='logsSubscribe',
-                      params=[{'mentions':[PROGRAM]},{'commitment':'confirmed'}])
+                      params=[{'mentions':[target or PROGRAM]},{'commitment':'confirmed'}])
+    print('Подписка Solana:', 'mint '+target if target else 'Pump.fun', '· подтверждение confirmed',flush=True)
     seen=set()
     recent=deque()
     bucket=defaultdict(list)
@@ -196,6 +198,7 @@ async def run(target=None,limit=None,record=False):
                 if 'result' not in reply: raise RuntimeError('Подписка отклонена')
                 advance()
                 mon.status='На связи'
+                print('Подписка подтверждена. Ожидание обменов Pump.fun.',flush=True)
                 backoff=2
                 while True:
                     try:
@@ -205,20 +208,30 @@ async def run(target=None,limit=None,record=False):
                         continue
                     received=time.time()
                     advance()
+                    if 'params' not in message:
+                        print('Ответ RPC:',json.dumps(message,ensure_ascii=False)[:500],flush=True)
+                        continue
                     data=message['params']['result']['value']
+                    mon.diagnostics['notifications']+=1
+                    mon.diagnostics['last_notification']=int(received)
                     sig=data['signature']
                     if data['err'] is not None or sig in seen:continue
                     seen.add(sig)
                     recent.append(sig)
                     if len(recent)>50000:seen.remove(recent.popleft())
                     for mint,tick in trades(data['logs'],second,received,mon.lags):
-                        if target is None or mint==target:bucket[mint].append(tick)
+                        mon.diagnostics['pump_events']+=1
+                        if target is None or mint==target:
+                            mon.diagnostics['target_events']+=1
+                            bucket[mint].append(tick)
+                            if mon.diagnostics['target_events']==1: print('Первый обмен получен:',mint,flush=True)
         except Exception as exc:
             mon.status='Переподключение'
+            mon.diagnostics['last_error']=f'{type(exc).__name__}: {exc}'[:300]
             for a in mon.agents.values():a.windows.clear()
             for sh in mon.shadows.values():sh.wait.clear()
             bucket.clear()
-            print(type(exc).__name__,flush=True)
+            print('Ошибка потока:',mon.diagnostics['last_error'],flush=True)
             for _ in range(backoff):
                 await asyncio.sleep(1)
                 advance()
