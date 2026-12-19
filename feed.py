@@ -102,6 +102,9 @@ class Monitor:
             weights={}
             for profile,folder in [(20,ROOT),(100,ROOT/'usd100')]:
                 weights[str(profile)]={name:hashlib.sha256((folder/(name+'.npz')).read_bytes()).hexdigest() for name in ('multi','entry','exit')}
+                candidate=folder/'exit60.b64'
+                if os.environ.get('CENTED_EXIT60')=='1':
+                    weights[str(profile)]['exit60']=hashlib.sha256(candidate.read_bytes()).hexdigest()
             self.write_log(dict(type='session',schema=1,session_id=uuid.uuid4().hex,mint=target,created_ns=time.time_ns(),feature_names=FEATURES,weights_sha256=weights))
             print('Журнал решений',self.logpath,flush=True)
 
