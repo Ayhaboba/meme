@@ -38,7 +38,7 @@ class RpcDiagnosticTests(unittest.TestCase):
             self.assertIsNone(finalized_lookup(URL, 'signature')['result'])
         request = json.loads(opener.call_args.args[0].data)
         self.assertEqual(request['method'], 'getTransaction')
-        self.assertEqual(request['params'][1], {'commitment':'finalized','encoding':'jsonParsed','maxSupportedTransactionVersion':0})
+        self.assertEqual(request['params'][1], {'commitment':'finalized','encoding':'jsonParsed','maxSupportedTransactionVersion':1})
         self.assertEqual(opener.call_args.kwargs['timeout'], .65)
 
     def test_transport_status_redacted(self):

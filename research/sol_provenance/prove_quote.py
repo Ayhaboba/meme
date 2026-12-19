@@ -19,6 +19,9 @@ SWAPS = {
     "b817ee6167c5d33d": ("buy_v2", "buy", 1, 2, 10),
     "c2ab1c46684d5b2f": ("buy_exact_quote_in_v2", "buy", 1, 2, 10),
     "5df6823ce7e940b2": ("sell_v2", "sell", 1, 2, 10),
+    # Pump public IDL e244b35ba70864c029411e81ed1bbd4dee4d2926.
+    # V3 buys remain unsupported: they can cross synthetic migration.
+    "1c92de7726c469d5": ("sell_v3", "sell", 1, 2, 5),
 }
 
 def b58(value):
@@ -36,6 +39,26 @@ def key(value):
         return len(b58(value)) == 32
     except ValueError:
         return False
+
+def resolved_sell_v3(tx, msg, accounts, data):
+    """Use only the official exact sell layout; refuse unresolved v1 indices."""
+    version = tx.get("version")
+    if version != "legacy" and not (type(version) is int and version in (0, 1)):
+        return False
+    if (len(data) != 24 or len(accounts) != 17 or not all(key(k) for k in accounts)
+        or accounts[14] != ZERO or accounts[16] != PUMP
+        or accounts[2] == WSOL and accounts[4] != "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"):
+        return False
+    resolved = msg.get("accountKeys")
+    if not isinstance(resolved, list) or not resolved:
+        return False
+    if any(not isinstance(item, dict) or not key(item.get("pubkey")) for item in resolved):
+        return False
+    if version == 1 and (msg.get("addressTableLookups") or tx["meta"].get("loadedAddresses")
+        or any(item.get("source") != "transaction" for item in resolved)):
+        return False
+    return set(accounts).issubset({item["pubkey"] for item in resolved})
+
 
 def evidence_digest(result):
     payload = json.dumps(result,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
@@ -97,21 +120,26 @@ def proof(rpc, *, mint, signature, slot, side, receipt=None, decision=None):
             name, direction, bi, qi, ci = mapping
             if bi >= len(accounts) or accounts[bi] != mint:
                 continue
+            if name == "sell_v3" and not resolved_sell_v3(tx, msg, accounts, data):
+                return dict(out,reason="unverified_sell_v3_layout")
             if len(data)<24 or not key(accounts[ci]):
                 return out
             quote = WSOL if qi is None else accounts[qi]
             if not key(quote) or quote == ZERO or quote == mint:
                 return dict(out,reason="invalid_instruction_quote")
-            witnesses.append((pos,name,direction,quote,accounts[ci]))
+            user = accounts[8] if name == "sell_v3" else None
+            witnesses.append((pos,name,direction,quote,accounts[ci],user))
         if len(witnesses) != 1:
             return dict(out,reason="ambiguous_swap" if witnesses else "no_supported_swap")
-        pos,name,direction,quote,curve = witnesses[0]
+        pos,name,direction,quote,curve,user = witnesses[0]
         if direction != side:
             return dict(out,reason="direction_mismatch")
         status = "SOL" if quote == WSOL else "USDC" if quote == USDC else "other"
         out.update(asset=status,quote_mint=quote,curve=curve,instruction=name,
                    outer_instruction=pos[0],inner_instruction=pos[1],
                    evidence_sha256=evidence_digest(tx),reason="observer_clock_unproven")
+        if user is not None:
+            out["user"] = user
         if status != "SOL":
             return dict(out,reason="non_SOL_denied")
         # Caller supplies a trusted combined local receive journal for these

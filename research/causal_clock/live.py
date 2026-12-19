@@ -36,7 +36,7 @@ class ProofRPCError(ValueError):
 
 def finalized_lookup(endpoint, signature):
     body = json.dumps({'jsonrpc':'2.0','id':1,'method':'getTransaction', 'params':
-        [signature, {'encoding':'jsonParsed','commitment':'finalized','maxSupportedTransactionVersion':0}]}).encode()
+        [signature, {'encoding':'jsonParsed','commitment':'finalized','maxSupportedTransactionVersion':1}]}).encode()
     req = Request(endpoint, data=body, headers={'Content-Type':'application/json'})
     try:
         with urlopen(req, timeout=.65) as response:

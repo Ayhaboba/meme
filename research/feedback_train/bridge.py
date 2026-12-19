@@ -42,13 +42,22 @@ def verify_quote(mint, packet, rpc, *, diagnostic=None):
         # witness for a different event may not price this one.
         if rpc['result']['meta']['logMessages'] != logs:
             return reject('proof_logs_mismatch')
-        found = [row for m, row in trades(logs, wall) if m == mint]
+        native_rows = []
+        found = [row for m, row in trades(logs, wall, native_rows=native_rows) if m == mint]
         if len(found) != 1:
             return reject('proof_trade_count')
         row = found[0]
+        tx = rpc['result']
+        version = tx.get('version')
+        if 'version' in tx and not (version == 'legacy' or type(version) is int and version in (0, 1)):
+            return reject('proof_unverified_rpc_version')
         p = proof(rpc, mint=mint, slot=slot, signature=signature, side='buy' if row[2] else 'sell')
         if p['asset'] != 'SOL':
             return reject('proof_'+p['reason'])
+        if version == 1 and p['instruction'] != 'sell_v3':
+            return reject('proof_unverified_rpc_version')
+        if p['instruction'] == 'sell_v3' and (p['user'] != row[1] or native_rows.count((mint,row)) != 1):
+            return reject('proof_sell_v3_event_mismatch')
         qid = digest([slot, signature, p['outer_instruction'], p['inner_instruction'], mint])
         return dict(mint=mint, venue='pump_curve', asset='SOL', slot=slot, signature=signature,
                     outer_instruction=p['outer_instruction'], inner_instruction=p['inner_instruction'],
