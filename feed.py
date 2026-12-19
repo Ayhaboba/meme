@@ -152,11 +152,11 @@ class Monitor:
                 a.start=a.cash=a.peak=value
             return self.settings_view(configure(changes))
 
-    def advance(self,t,bucket):
+    def advance(self,t,bucket,*,chart_bucket=None,curve_clock=None):
         with self.settings_lock:
-            self._advance(t,bucket)
+            self._advance(t,bucket,chart_bucket,curve_clock)
 
-    def _advance(self,t,bucket):
+    def _advance(self,t,bucket,chart_bucket,curve_clock):
         start=time.perf_counter()
         if self.amm:
             self.amm.poll()
@@ -208,19 +208,22 @@ class Monitor:
                     'review':p['rec']['reviews'][-1] if p and p['rec']['reviews'] and p['rec']['reviews'][-1]['t']==t else None,
                     'summary':a.summary()}
             self.write_log(dict(type='tick',t=t,recorded_ns=time.time_ns(),status=self.status,config=dict(c,capital=self.agents[c['profile']].start),
-                trades=[list(r) for r in rows],profiles=records))
+                trades=[list(r) for r in rows],profiles=records,curve_clock=curve_clock))
 
-        for m,rows in bucket.items():
+        # Observational candles use original receive-time rows, never proof counts.
+        for m,rows in (bucket if chart_bucket is None else chart_bucket).items():
             self.count+=len(rows)
             self.last=t
             prices=[r[-2]/r[-1]*1e9 for r in rows]
             self.bars.append((m,[t,prices[-1],prices[0],max(prices),min(prices),sum(r[3] for r in rows)]))
         focus=self.target or (self.a.p or {}).get('mint') or (self.a.book[-1]['mint'] if self.a.book else (f or {}).get('mint'))
+        focus_kind='selected_or_policy' if focus else 'last_observation'
+        if not focus and self.bars: focus=self.bars[-1][0]  # visible ahead of any policy-eligible row
         def median(v):return sorted(v)[len(v)//2] if v else None
         global snapshot
         data=dict(config=self.settings_view(c),status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
-            market_source='Pump.fun',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
+            market_source='Pump.fun',focus_kind=focus_kind,chart_semantics='observation_not_execution',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
         if self.wait_shadow: data['diagnostics']['wait_shadow']=self.wait_shadow.diagnostic
         if amm_mode:
             data.update(market_source='PumpSwap',points=self.amm.points(),trades=self.amm.count,
@@ -231,12 +234,20 @@ class Monitor:
 async def run(target=None,limit=None,record=False,monitor=None):
     from websockets.asyncio.client import connect
     import csv
+    from research.causal_clock.live import LiveQuotes, finalized_lookup, trusted_transport
     mon=monitor if monitor is not None else Monitor(target,limit)
     endpoint=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
     if target: mon.amm=pumpswap.Market(target,endpoint,mon.diagnostics)
+    http_endpoint=pumpswap.http_endpoint(endpoint)
+    commitment=os.environ.get('CENTED_CURVE_COMMITMENT','confirmed')
+    if commitment not in ('confirmed','finalized'): raise ValueError('CENTED_CURVE_COMMITMENT: confirmed or finalized')
+    trusted=trusted_transport(endpoint,'wss','ws') and trusted_transport(http_endpoint,'https','http')
+    quotes=LiveQuotes(lambda sig:finalized_lookup(http_endpoint,sig),trusted=trusted)
+    loop=asyncio.get_running_loop()
+    mon.diagnostics['curve_quote_gate']={'commitment':commitment,'proof':'independent_finalized_SOL','observed':0,'admitted':0,'rejected':0}
     subscription=dict(jsonrpc='2.0',id=1,method='logsSubscribe',
-                      params=[{'mentions':[target or PROGRAM]},{'commitment':'confirmed'}])
-    print('Подписка Solana:', 'mint '+target if target else 'Pump.fun', '· подтверждение confirmed',flush=True)
+                      params=[{'mentions':[target or PROGRAM]},{'commitment':commitment}])
+    print('Подписка Solana:', 'mint '+target if target else 'Pump.fun', '· подтверждение '+commitment,flush=True)
     seen=set()
     recent=deque()
     bucket=defaultdict(list)
@@ -246,11 +257,19 @@ async def run(target=None,limit=None,record=False,monitor=None):
         path=ROOT/'data'/f'capture_{time.time_ns()}.csv.gz'
         with gzip.open(path,'xt') as out:
             csv.writer(out).writerow(['mint','ts','wallet','side','amount_sol','reserve_sol','price_sol'])
-        print('Запись',path,flush=True)
+        clockpath=path.with_name(path.name.replace('.csv.gz','.curveclock.jsonl.gz'))
+        print('Запись',path,'· часы',clockpath,flush=True)
     def advance():
         nonlocal second
         while second<int(time.time()):
-            mon.advance(second,bucket)
+            eligible,trace=quotes.close_tick(second)
+            diag=mon.diagnostics['curve_quote_gate']
+            diag.update(quotes.total)
+            diag.update(last_rejected=trace['rejected'],rejection_totals=dict(quotes.reasons),clock_id=quotes.clock.run_id)
+            mon.advance(second,eligible,chart_bucket=bucket,curve_clock=trace)
+            if record and (trace['observed'] or trace['followups']):
+                with gzip.open(clockpath,'at',encoding='utf-8') as out:
+                    out.write(json.dumps(dict(t=second,curve_clock=trace),separators=(',',':'))+'\n')
             if bucket and record:
                 with gzip.open(path,'at') as out:
                     csv.writer(out).writerows((m,t,w,'buy' if b else 'sell',v,x,x/y) for m,rows in bucket.items() for t,w,b,v,x,y in rows)
@@ -262,7 +281,8 @@ async def run(target=None,limit=None,record=False,monitor=None):
             async with connect(endpoint,open_timeout=12,max_size=2**22) as ws:
                 await ws.send(json.dumps(subscription))
                 reply=json.loads(await asyncio.wait_for(ws.recv(),12))
-                if 'result' not in reply: raise RuntimeError('Подписка отклонена')
+                if reply.get('id')!=1 or type(reply.get('result')) is not int: raise RuntimeError('Подписка отклонена')
+                subscription_id=reply['result']
                 advance()
                 mon.status='На связи'
                 if mon.wait_shadow: mon.wait_shadow.queue_event('online')
@@ -271,14 +291,15 @@ async def run(target=None,limit=None,record=False,monitor=None):
                 while True:
                     try:
                         raw=await asyncio.wait_for(ws.recv(),1)
-                        monotonic_received=time.monotonic_ns() if mon.wait_shadow else None
+                        rx=quotes.clock.stamp()
+                        received=time.time()  # before JSON/IDL parsing; wall for chart labels only
+                        monotonic_received=rx[1]
                         message=json.loads(raw)
                     except asyncio.TimeoutError:
                         advance()
                         continue
-                    received=time.time()
                     advance()
-                    if 'params' not in message:
+                    if message.get('method')!='logsNotification' or message.get('params',{}).get('subscription')!=subscription_id:
                         print('Ответ RPC:',json.dumps(message,ensure_ascii=False)[:500],flush=True)
                         continue
                     data=message['params']['result']['value']
@@ -296,18 +317,26 @@ async def run(target=None,limit=None,record=False,monitor=None):
                             for event in pumpswap.events(data.get('logs') or [],received):
                                 mon.diagnostics['amm_events']+=1
                                 mon.amm.push(event,received,slot)
-                    target_curve=False
+                    selected=[]
                     for mint,tick in trades(data['logs'],second,received,mon.lags):
                         mon.diagnostics['pump_events']+=1
                         if target is None or mint==target:
                             mon.diagnostics['target_events']+=1
                             bucket[mint].append(tick)
-                            target_curve=True
+                            selected.append((mint,tick))
                             if mon.diagnostics['target_events']==1: print('Первый обмен получен:',mint,flush=True)
-                    if mon.wait_shadow and (target_curve or any(PROGRAM in line for line in data.get('logs',[]))):
+                    if selected:
+                        decoded=quotes.clock.stamp()  # after full IDL decode, not merely JSON parsing
+                        packet=(rx[1],int(received),message['params']['result'].get('context',{}).get('slot'),sig,data['logs'])
+                        quotes.add(loop,selected,packet,rx,decoded)
+                    if mon.wait_shadow and (selected or any(PROGRAM in line for line in data.get('logs',[]))):
                         mon.wait_shadow.queue_event('quote',(monotonic_received,int(received),
                             message['params']['result'].get('context',{}).get('slot'),sig,data['logs']))
+        except asyncio.CancelledError:
+            quotes.shutdown()
+            raise
         except Exception as exc:
+            quotes.disconnect()
             if mon.wait_shadow: mon.wait_shadow.queue_event('offline')
             mon.status='Переподключение'
             mon.diagnostics['last_error']=f'{type(exc).__name__}: {exc}'[:300]
