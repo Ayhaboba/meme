@@ -110,7 +110,8 @@ class Monitor:
         for m,rows in bucket.items():
             self.count+=len(rows)
             self.last=t
-            self.bars.append((m,[t,rows[-1][-2]/rows[-1][-1]*1e9]))
+            prices=[r[-2]/r[-1]*1e9 for r in rows]
+            self.bars.append((m,[t,prices[-1],prices[0],max(prices),min(prices),sum(r[3] for r in rows)]))
         focus=self.target or (self.a.p or {}).get('mint') or (self.a.book[-1]['mint'] if self.a.book else (f or {}).get('mint'))
         def median(v):return sorted(v)[len(v)//2] if v else None
         global snapshot
