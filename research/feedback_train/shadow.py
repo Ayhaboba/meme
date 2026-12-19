@@ -15,7 +15,9 @@ else:
 SCHEMA = 'meme-wait-shadow-v1'
 POLICY = dict(size_usd=.75, sol_usd=57.75, protocol_fee=.0125, fixed_sol=.00013, slip=.0025,
               entry_delay_ns=NS, entry_window_ns=NS, hold_ns=15*NS, exit_delay_ns=NS,
-              exit_window_ns=2*NS, quote_max_age_ns=NS, max_pending=256)
+              exit_window_ns=2*NS, quote_max_age_ns=NS, max_pending=1)
+
+REJECTED = frozenset(('gap_at_decision', 'late_at_ingress', 'capacity_blocked'))
 
 
 def word(value):
@@ -68,6 +70,7 @@ class Shadow:
             model_sha256 TEXT NOT NULL, feature_sha256 TEXT NOT NULL, features TEXT NOT NULL,
             state TEXT NOT NULL, due INTEGER, deadline INTEGER, entry_ns INTEGER, entry_quote TEXT,
             qty REAL, exit_quote TEXT, resolved_ns INTEGER, net_usd REAL);
+          CREATE INDEX IF NOT EXISTS probe_release ON trials(resolved_ns) WHERE due IS NOT NULL;
           CREATE INDEX IF NOT EXISTS trials_window ON trials (state,mint,due,deadline);
         """)
         with self.db:
@@ -78,6 +81,14 @@ class Shadow:
 
     def status(self):
         return {r[0]:r[1] for r in self.db.execute('SELECT state, COUNT(*) FROM trials GROUP BY state')}
+
+    def coverage(self):
+        """Accounting for WAIT events actually received; never a claim about missing feed data."""
+        counts = self.status()
+        seen = sum(counts.values())
+        rejected = sum(counts.get(k, 0) for k in REJECTED)
+        return dict(observed_wait=seen, rejected=rejected, admitted=seen-rejected,
+                    priced=counts.get('priced', 0), by_state=counts)
 
     def push(self, msg, receive_ns=None):
         """receive_ns enforces same-clock real-time freshness in CLI; None is only for deterministic tests."""
@@ -117,7 +128,7 @@ class Shadow:
                 require(not self._connected(), 'gap_end without gap_start')
                 self.db.execute("UPDATE metadata SET v='connected' WHERE k='state'")
                 return True
-            require(self._connected() or kind == 'watermark', 'decision/quote during known gap')
+            require(self._connected() or kind in ('decision','watermark'), 'quote during known gap')
             self.db.execute("""UPDATE trials SET state=CASE state WHEN 'pending' THEN 'entry_unfilled'
                             ELSE 'exit_unpriced' END,resolved_ns=? WHERE state IN ('pending','open') AND deadline<?""",
                             (when,when))
@@ -135,10 +146,19 @@ class Shadow:
         require(msg.get('action') == 'WAIT' and word(mint) and sha(model) and sha(feature)
                 and isinstance(xs,list) and 0 < len(xs) <= 1024 and all(finite(x) for x in xs),
                 'expected decision-time feature snapshot from an explicit prospective WAIT')
-        count = self.db.execute("SELECT COUNT(*) FROM trials WHERE state IN ('pending','open')").fetchone()[0]
-        state = 'pending' if count < POLICY['max_pending'] else 'capacity_blocked'
-        due = when+POLICY['entry_delay_ns']
-        deadline = due+POLICY['entry_window_ns']
+        veto = msg.get('admission_veto')
+        require(veto in (None, 'gap_at_decision', 'late_at_ingress'), 'invalid prospective veto')
+        observed = msg.get('decision_observed_ns', when)
+        require(positive_int(observed) and observed <= when, 'invalid WAIT observation clock')
+        # A previous probe must have released the slot *by this decision*, not just by dequeue.
+        # Only admitted trials have a due timestamp. A later exit must not grant an earlier WAIT.
+        limit = POLICY['max_pending']
+        occupied = self.db.execute("""SELECT COUNT(*) FROM (SELECT 1 FROM trials WHERE due IS NOT NULL
+                AND (resolved_ns IS NULL OR resolved_ns>?) LIMIT ?)""", (observed,limit)).fetchone()[0]
+        state = (veto or ('gap_at_decision' if not self._connected() else
+                          'capacity_blocked' if occupied >= limit else 'pending'))
+        due = when+POLICY['entry_delay_ns'] if state == 'pending' else None
+        deadline = due+POLICY['entry_window_ns'] if due is not None else None
         self.db.execute("""INSERT INTO trials (decision_id,mint,action_ns,model_sha256,feature_sha256,features,
                         state,due,deadline,resolved_ns) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                         (eid,mint,when,model,feature,encoded(xs),state,due,deadline,when if state!='pending' else None))
@@ -190,7 +210,7 @@ def main():
         return 2
     finally:
         if store is not None:
-            print(encoded({'schema': SCHEMA,'trials':store.status(),'source': 'trusted prospective adapter required'}))
+            print(encoded({'schema': SCHEMA,'trials':store.status(),'coverage':store.coverage(),'source': 'trusted prospective adapter required'}))
             store.close()
     return 0
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 import feed
 from agent import K
-from research.feedback_train.bridge import Consumer, verify_quote
+from research.feedback_train.bridge import Bridge, Consumer, QUEUE_SIZE, verify_quote
 from research.feedback_train.shadow import NS, Shadow
 from research.sol_provenance.prove_quote import PUMP, USDC, WSOL, ZERO
 from research.sol_provenance.test_prove_quote import MINT, SIG, enc, rpc, swap
@@ -126,6 +126,79 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.store.status(),{})
         self.push_quote(15,received=self.clock.now+100000)
         self.assertEqual(self.store.status(),{})
+
+    def test_wait_funnel_is_frozen_before_positive_or_negative_exit(self):
+        def replay(tag, exit_x):
+            with tempfile.TemporaryDirectory() as tmp:
+                store=Shadow(Path(tmp)/'wait.sqlite','controlled')
+                self.addCleanup(store.close)
+                clock=Clock(); responses={}
+                con=Consumer(store,MINT,responses.get,clock,Event())
+                def wait():
+                    con.handle('decision',(clock(),[1.0], 'b'*64,'c'*64,20))
+                def quote(slot,x=30,direction='buy'):
+                    data,r=packet(clock(),slot,x=x,direction=direction)
+                    responses[data[3]]=r; con.handle('quote',data)
+                def snapshot():
+                    return [tuple(r) for r in store.db.execute(
+                        'SELECT state, entry_quote IS NOT NULL, exit_quote IS NOT NULL, net_usd '
+                        'FROM trials ORDER BY action_ns')]
+                con.handle('online',None)
+                clock.now=2*NS+100_000; wait()  # No proof yet, but an explicit WAIT happened.
+                clock.now=2*NS+200_000; quote(10)
+                clock.now=2*NS+300_000; wait()
+                clock.now=2*NS+400_000; wait()  # One admission, the other blocked.
+                before=snapshot()
+                self.assertEqual([r[0] for r in before], ['gap_at_decision','pending','capacity_blocked'])
+                self.assertTrue(all(r[1:] == (0,0,None) for r in before))
+                clock.now=3*NS+250_000_000; quote(11)
+                clock.now=3*NS+260_000_000; wait()  # First probe is open.
+                clock.now=19*NS+500_000_000; quote(12,exit_x,'sell')
+                rows=snapshot()
+                self.assertEqual(store.coverage(),dict(observed_wait=4,rejected=3,admitted=1,priced=1,
+                    by_state={'gap_at_decision':1,'capacity_blocked':2,'priced':1}),tag)
+                self.assertTrue(all((r[1],r[2],r[3]) == (0,0,None) for r in rows if r[0]!='priced'))
+                return [r[:3] for r in rows], next(r[3] for r in rows if r[0]=='priced')
+        winners, up=replay('up',40); losers, down=replay('down',20)
+        self.assertEqual(winners,losers)
+        self.assertGreater(up,0); self.assertLess(down,0)
+
+    def test_delayed_decision_cannot_benefit_from_later_recovery_or_exit(self):
+        self.consumer.handle('offline',None); self.consumer.handle('online',None)
+        before_proof=self.clock()
+        self.push_quote(20)
+        self.consumer.handle('decision',(before_proof,[1.],'a'*64,'b'*64,20))
+        self.wait()
+        self.clock.now=self.store.db.execute("SELECT due FROM trials WHERE state='pending'").fetchone()[0]+1
+        self.push_quote(21)
+        self.clock.now=self.store.db.execute("SELECT due FROM trials WHERE state='open'").fetchone()[0]+1
+        before_exit=self.clock()
+        self.push_quote(22,direction='sell')
+        self.consumer.handle('decision',(before_exit,[1.],'a'*64,'b'*64,20))
+        self.assertEqual(self.store.status(),{'gap_at_decision':1,'capacity_blocked':1,'priced':1})
+
+    def test_overflow_preserves_wait_denominator_and_does_not_price(self):
+        with patch('research.feedback_train.bridge.Thread.start'):
+            bridge=Bridge(MINT,Path(self.directory.name)/'unused.sqlite')
+        self.consumer.poisoned=bridge.poisoned
+        for _ in range(QUEUE_SIZE):
+            bridge.queue_event('watermark')
+        for _ in range(2):
+            bridge.queue_event('decision',(self.clock(),[1.],'a'*64,'b'*64,20))
+            bridge.queue_event('quote',None)   # Suppressed, no lookup or price.
+        self.assertTrue(bridge.poisoned.is_set())
+        while not bridge.queue.empty():
+            self.consumer.handle(*bridge.queue.get_nowait())
+        self.assertEqual(self.store.coverage()['observed_wait'],2)
+        self.assertEqual(self.store.status(),{'gap_at_decision':2})
+
+    def test_stale_wait_is_explicit_not_a_new_trial(self):
+        obs=self.clock()
+        self.clock.now+=2*NS
+        self.consumer.handle('decision',(obs,[1.],'a'*64,'b'*64,20))
+        self.assertEqual(self.store.status(),{'late_at_ingress':1})
+        self.assertEqual(tuple(self.store.db.execute(
+            'SELECT due,deadline,qty,entry_quote,exit_quote,net_usd FROM trials').fetchone()),(None,)*6)
 
     def test_exact_quote(self):
         data,response=packet(self.clock(),21)

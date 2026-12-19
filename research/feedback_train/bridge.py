@@ -1,7 +1,7 @@
 """One-mint, read-only adapter for prospective independent paper WAIT trials."""
 import json
 from pathlib import Path
-from queue import Queue, Full
+from queue import Queue
 from threading import Event, Thread
 import time
 from urllib.request import Request, urlopen
@@ -59,6 +59,7 @@ class Consumer:
         self.sink, self.mint, self.lookup, self.clock, self.poisoned = sink, mint, lookup, clock, poisoned
         self.online = False
         self.gapped = False
+        self.usable_since = 0
         self.last_slot = None
         self.reason = 'startup: no verified quote'
         self.send('gap_start', reason=self.reason)
@@ -66,8 +67,10 @@ class Consumer:
 
     def send(self, kind, **fields):
         when = self.clock()
+        ingress = self.clock()
         self.sink.push(dict(schema=SCHEMA, clock_id=self.sink.clock_id, kind=kind,
-                            id=uuid.uuid4().hex, mono_ns=when, **fields), self.clock())
+                            id=uuid.uuid4().hex, mono_ns=when, **fields), ingress)
+        return ingress
 
     def gap(self, reason):
         self.reason = reason
@@ -78,6 +81,23 @@ class Consumer:
     def handle(self, kind, payload):
         if self.poisoned.is_set():
             self.gap('queue overflow')
+            if kind != 'decision':
+                return
+        if kind == 'decision':
+            observed_ns, features, model, schema, profile = payload
+            age = self.clock()-observed_ns
+            if age < 0:  # no comparable ordering, not a valid prospective decision
+                self.gap('WAIT from future or clock mismatch')
+                return
+            veto = None
+            if age > MAX_QUOTE_AGE:
+                self.gap('WAIT reached observer after freshness deadline')
+                veto = 'late_at_ingress'
+            elif not self.online or self.gapped or observed_ns < self.usable_since:
+                veto = 'gap_at_decision'
+            self.send('decision', mint=self.mint, action='WAIT', features=features,
+                      model_sha256=model, feature_sha256=schema, profile=profile,
+                      decision_observed_ns=observed_ns, admission_veto=veto)
             return
         if kind == 'online':
             self.online = True
@@ -114,18 +134,14 @@ class Consumer:
             self.last_slot = slot
             # This runner admits no trials until the first usable quote after
             # startup, reconnect, ambiguity or missing proof.
-            if self.gapped:
+            recovered = self.gapped
+            if recovered:
                 self.send('gap_end')
                 self.gapped = False
-            self.send('quote', proof_ready_ns=ready, **quote)
-        elif kind == 'decision' and not self.gapped:
-            observed_ns, features, model, schema, profile = payload
-            if not 0 <= self.clock()-observed_ns <= MAX_QUOTE_AGE:
-                self.gap('stale WAIT or clock mismatch')
-                return
-            self.send('decision', mint=self.mint, action='WAIT', features=features,
-                      model_sha256=model, feature_sha256=schema, profile=profile,
-                      decision_observed_ns=observed_ns)
+            ingress = self.send('quote', proof_ready_ns=ready, **quote)
+            if recovered:
+                # A WAIT produced during a blocked lookup cannot benefit from its later proof.
+                self.usable_since = ingress
         elif kind == 'watermark' and not self.gapped:
             self.send('watermark')
 
@@ -137,18 +153,23 @@ class Bridge:
             raise ValueError('--shadow-wait requires a new .sqlite path for this run')
         self.mint, self.path = mint, path
         self.clock_id = uuid.uuid4().hex
-        self.queue = Queue(QUEUE_SIZE)
+        self.queue = Queue()  # cap the high-rate feed; keep the low-rate WAIT denominator
+        self.failed = Event()
         self.poisoned = Event()
         self.diagnostic = 'starting'
         Thread(target=self._work, name='wait-shadow', daemon=True).start()
 
     def queue_event(self, kind, payload=None):
-        if not self.poisoned.is_set():
-            try:
-                self.queue.put_nowait((kind, payload))
-            except Full:
-                self.poisoned.set()
-                self.diagnostic = 'disabled: shadow backlog, no further labels'
+        if self.failed.is_set():
+            return  # storage failure; explicitly incomplete, not evidence of no WAITs
+        if not self.poisoned.is_set() and self.queue.qsize() >= QUEUE_SIZE:
+            self.poisoned.set()
+            self.diagnostic = 'coverage gap: quote backlog; WAIT accounting only'
+            self.queue.put_nowait(('overflow', None))
+        # One feed producer; once overloaded, no more raw packets or network lookups.
+        # The monitor emits at most one explicit WAIT per tick for the selected mint.
+        if not self.poisoned.is_set() or kind == 'decision':
+            self.queue.put_nowait((kind, payload))
 
     def _work(self):
         sink = None
@@ -157,12 +178,11 @@ class Bridge:
             consumer = Consumer(sink, self.mint, get_finalized, time.monotonic_ns, self.poisoned)
             while True:
                 consumer.handle(*self.queue.get())
-                if self.poisoned.is_set():
-                    break
-                self.diagnostic = consumer.reason if consumer.gapped else 'observing'
+                self.diagnostic = ('coverage gap: quote backlog; WAIT accounting only' if self.poisoned.is_set()
+                                   else consumer.reason if consumer.gapped else 'observing')
         except Exception as exc:
-            self.poisoned.set()
-            self.diagnostic = 'disabled: ' + type(exc).__name__
+            self.failed.set()
+            self.diagnostic = 'coverage incomplete: observer stopped (' + type(exc).__name__ + ')'
         finally:
             if sink is not None:
                 sink.close()
