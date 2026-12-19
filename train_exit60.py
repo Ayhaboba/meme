@@ -2,6 +2,7 @@
 import os
 os.environ['OPENBLAS_NUM_THREADS']='1'
 import json
+import base64
 from pathlib import Path
 import numpy as np
 from model import read
@@ -44,7 +45,9 @@ def run():
         sizes=np.array([.5,.75,1.])*scale
         X,Y,mask,_=samples('july',sizes)
         net=train(X,Y,60,mask)
-        np.savez(ROOT/('exit60.npz' if scale==1 else 'usd100/exit60.npz'),**net)
+        path=ROOT/('exit60.npz' if scale==1 else 'usd100/exit60.npz')
+        np.savez(path,**net)
+        path.with_suffix('.b64').write_text(base64.b64encode(path.read_bytes()).decode()+'\n')
         out={}
         for name in ('v2_04','v2_05','v2_06'):
             x,y,valid,known=samples(name,sizes,limit=15000,seed=32)
