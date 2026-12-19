@@ -38,3 +38,21 @@ python3 -B -m research.marathon_validation.aggregate_checks /path/to/staged-work
 ```
 
 No raw or derived tape, weights, trade-level outcomes, private records, promotional position or real orders are bundled.
+
+
+## Public quote availability smoke (same day, prospective observer only)
+
+An additional protocol was locally frozen before opening the network (`f19c203`, SHA-256 `bce3b4a773355d859423a039b9770669a0aeeb3d29034c45a4c7f35ed35174de`). The first two unique token profiles from the fixed [public DEX Screener API](https://docs.dexscreener.com/api/reference) provider order qualifying as listed Pump.fun/WSOL were included without using price, volume or proof result. This is not a representative sample of all pump mints; the venue/quote labels here are screen labels, not native evidence. It uses the shipped Pump logs decoder and exact native-SOL verifier. Bounded at two sequential confirmed [`logsSubscribe`](https://solana.com/developers/docs/rpc/websocket/logssubscribe) windows of up to 30 s, at most six sampled decoded transactions per mint and 18 finalized [`getTransaction`](https://solana.com/developers/docs/rpc/http/gettransaction) queries per mint, at least 0.8 s between requests and at most one HTTP request in flight. No order placement, no wallets, and only aggregate data exported. Not the production one-second policy; this harness separately records local receipt, decoding, proof result known to loop, and handoff.
+
+| Profile window | Address notifications | Decoder/trace outcome | Observable proof within 1/3/10 s |
+| --- | ---: | --- | --- |
+| #1, 2026-12-19 05:16:57 UTC, 30 s after acknowledgement | 3,678 | 2,093 transaction errors; other 1,585 notifications not recognized by the current Pump curve decoder for this mint; 0 sampled | undefined (no denominator; 0 HTTP calls) |
+| #2, no acknowledgement | not collected | TimeoutError before confirmed subscription | undefined (no denominator) |
+
+These figures do **not** show zero swaps, zero liquidity, or zero-percent proof arrival on either mint. The first stream includes generic mentions and could include other venue activity, incomplete logs or events not currently supported; those possibilities were not diagnosed from the aggregate. The second probe failed before collection, rather than producing a quiet market. This sample cannot choose between the 1/3/10 s deadlines. Even with positive observations, bounded poll snapshots would be a lower bound for this observed proof workflow only; they would not estimate order fill latency, quote supersession, fees, or return. A distinct experiment would first identify liquid decoder-observable native candidates before its evaluation window, then freeze those candidates and report denominator/exclusions.
+
+```bash
+python3 -B -m unittest -v research.marathon_validation.test_public_proof
+# Real bounded public observation; will not reproduce the same mints/market history:
+python3 -B -m research.marathon_validation.public_proof --out /tmp/quote-proof-aggregate.json
+```
