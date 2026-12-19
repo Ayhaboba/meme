@@ -43,6 +43,7 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 #token{display:block;font:12px monospace;overflow-wrap:anywhere;color:#b1b8bf;margin-bottom:12px}#why,#age,#notice,p,.hint{color:var(--muted);font-size:12px}#why{margin:8px 0}.notice{display:block}#action{color:var(--lime)}.watch .activity{margin-top:auto}#slider{margin:10px 0 0}.activity b,.kv b{display:block;margin-top:3px}.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.kv label{display:grid;gap:4px;color:#a6adb5;font-size:12px}.limebtn{background:var(--lime);color:#18210e!important;padding:9px 14px;border-radius:8px;font-weight:bold;font-size:12px}
 #research{margin:16px 0 30px}#research p,#research h2,#research .line{margin:10px 0}#orders{font-size:12px}.chartfoot{flex-wrap:wrap}.rhs{display:flex;flex-direction:column;gap:16px;min-width:0}.watch h2{margin-bottom:6px}#statusline{margin:9px 0}.feedhead{flex-wrap:wrap}.feedhead h2{margin-right:auto}.chart .spread{flex-wrap:wrap}.graph{min-height:188px}.graph canvas{width:100%;height:100%}#pos{padding:14px 0 4px;color:#afb5bc;overflow-wrap:anywhere;font-size:13px}#empty{color:var(--down)}.metric .big{overflow-wrap:anywhere}.tabs button:disabled{opacity:.5;cursor:default}#saved{font-size:12px;color:var(--lime)}main{padding-bottom:25px}#form{margin-top:12px}#form .line{margin-top:14px}#form input{width:100%}
 @media(max-width:660px){nav{gap:12px}nav button{font-size:12px}.actions{gap:4px}.quote,.demo{display:none}.chart .tabs button{padding:6px}.card{min-width:0}.metric .big{font-size:21px}#orders{width:100%}.status{font-size:10px}.pad{padding:15px}.grid{grid-template-columns:minmax(0,1fr)}}
+.settings-intro{margin:8px 0 0}.setting-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.setting-tags b{background:#242d20;border:1px solid #354630;border-radius:20px;padding:4px 8px;color:var(--lime);font-size:11px}.setting-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.setting-field{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:11px;background:#15191c;min-width:0}.setting-field label,.setting-field strong{font-size:12px;color:var(--txt)}.setting-field input,.setting-field select{width:100%;max-width:none;min-height:36px;font:inherit;font-size:13px;background:#101315;color:var(--txt);padding-inline:8px}.setting-field small{font-size:11px;line-height:1.35;color:#aab1b8;overflow-wrap:anywhere}.setting-range{display:block;color:#aab1b8;margin-top:3px}.settings-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}.settings-metrics>div{background:#191f1b;border:1px solid #303d2d;border-radius:8px;padding:8px;min-width:0}.settings-metrics small{font-size:10px}.settings-metrics b{color:var(--lime);display:block;font-size:14px;overflow-wrap:anywhere}.settings-footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.settings-status{padding-top:8px;min-height:26px}.settings-warning{color:var(--warm);min-height:19px}.settings-copy{font-size:11px}.settings-footer button:disabled,.setting-field input:disabled{opacity:.55;cursor:not-allowed}@media(max-width:520px){.setting-grid{grid-template-columns:1fr}.settings-metrics b{font-size:13px}.settings-metrics small{font-size:9px}}
 </style><body><header><div class="wrap row">
 <div class="logo"><svg width="29" height="31" viewBox="0 0 32 32" fill="#c0f769"><path d="M1 15 10 2h21l-5 7H14l-4 6zm0 2h9l4 6h12l5 7H10zm13-1 3-4h13l-6 8h-7z"/></svg>Cented<span class="demo">ДЕМО · ИИ</span></div>
 <nav><button class="active" id="home">Обзор</button><button id="journal">Журнал</button><button id="help">Исследование</button></nav>
@@ -62,8 +63,13 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 <svg class="mesh" id="mesh" viewBox="0 0 290 160" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eyebrow">Мониторинг модели</div><h2 id="model">Cented</h2><span id="token"></span><div class="line"><strong id="action"></strong><small id="age"></small></div><div id="why"></div><div class="mode pill" id="modelmode"><i data-icon="wave"></i>Автоматический вход и выход</div><div class="activity" id="activity"></div><div class="notice" id="notice"></div></aside>
 <div style="min-width:0"><section class="feed panel" id="feed"><div class="row feedhead"><h2>Лента событий</h2><select id="orders"></select><div class="tabs flat"><button id="archive">История</button><button id="stream" disabled>Поток</button></div></div><div class="scroll"><table><thead><tr><th>Сигнал UTC</th><th>Объём</th><th>План</th><th>Вход</th><th>Конец попытки</th><th>Удержание</th><th>Статус</th><th>PnL / стресс</th></tr></thead><tbody id="rows"></tbody></table></div></section></div>
 <div class="rhs"><section class="panel pad"><div class="spread"><h2>Открытые позиции</h2><small id="nopen"></small></div><div id="pos"></div></section>
-<section class="panel pad" id="settings"><div class="spread"><h2>Параметры бота</h2><button class="lime" id="edit">Настроить</button></div>
-<div class="kv" id="params"></div><form id="form" hidden><div class="kv" id="fields"></div><div class="line"><button class="limebtn">Применить</button><button type="button" class="lime" id="halt">Пауза входов</button></div><p id="saved"></p><p>Оба счёта работают отдельно. Пауза блокирует новые сигналы на обоих. Поданные заявки и открытые позиции сохраняют свои сроки. Настройки действуют до перезапуска.</p></form></section></div></div>
+<section class="panel pad" id="settings"><div class="spread"><h2>Параметры бота</h2><button class="lime" id="edit" aria-expanded="false" aria-controls="form">Настроить</button></div>
+<p class="settings-intro">Счёт и модель не привязаны друг к другу. Настройки меняют только демоторговлю.</p>
+<div class="setting-tags" id="setting-tags"></div><div class="kv" id="params"></div>
+<form id="form" hidden><div class="settings-metrics" aria-label="Что изменится"><div><small>Процентный потолок</small><b id="budget-pct">—</b></div><div><small>Лот по всем лимитам</small><b id="budget-lot">—</b></div><div><small>Порог баланса</small><b id="budget-dd">—</b></div></div>
+<p id="settings-effect"></p>
+<div class="setting-grid" id="fields"></div><p id="capital-state" class="settings-warning"></p>
+<div class="settings-footer"><button class="limebtn" id="apply-settings">Применить настройки</button><button type="button" class="lime" id="halt">Пауза входов</button></div><p id="saved" class="settings-status" role="status"></p><p class="settings-copy">Кроме стартового капитала, параметры действуют на оба виртуальных счёта. Пауза блокирует новые сигналы; ранее поданные заявки и позиции сохраняют свои сроки. Настройки действуют до перезапуска.</p></form></section></div></div>
 <section class="panel pad" id="research"><h2>Обратное исследование · 8 дополнительных часов</h2><p>Разница между прибыльными и неудачными точками одного токена в одной группе активности. Сравнение по лучшему из 15 сроков после входа на $0,75. Значения рассчитаны по прошлому потоку. Будущая прибыль известна только при разметке.</p><div class="line"><label for="window">Предыстория</label><select id="window"></select></div>
 <div class="scroll"><table><thead><tr><th>Рост</th><th>Случаи</th><th>С контролем</th><th>Δ покупателей</th><th>Δ доли покупок</th><th>Δ лог. цены</th><th>Δ повторов</th></tr></thead><tbody id="reverse"></tbody></table></div>
 <p>Δ — средняя разница. Доли и логарифмическое изменение цены показаны в долях единицы. Случаи пересекаются по времени.</p>
@@ -93,12 +99,14 @@ function pnlCell(o){
 }
 function stats(s){
 let cfg=live?L.config:{profile:20,percent:5,delay:2,hold:0,dd:10},money=v=>'$'+v.toFixed(2),a=accountingView(s);
-$('cards').innerHTML=[['cash','Капитал · стресс',money(cfg.profile+a.stress),'Без цены выхода остаток оценён в ноль'],['pnl','PnL по выходам с ценой',usd(a.known),a.known==null?'В архиве нет отдельной суммы':'Без неизвестных выходов · после издержек'],['target','В плюсе среди выходов с ценой',a.rate==null?'—':pc(a.rate),a.wins+' из '+(a.priced??'—')+' оценённых'],['shield','Просадка · стресс',pc(s.dd),'От пика стресс-баланса']].map(([i,k,v,z])=>'<div class="metric"><div class="label">'+icon(i)+k+'</div><div class="big">'+v+'</div><small>'+z+'</small></div>').join('');
+$('cards').innerHTML=[['cash','Капитал · стресс',money((cfg.capital??cfg.profile)+a.stress),'Без цены выхода остаток оценён в ноль'],['pnl','PnL по выходам с ценой',usd(a.known),a.known==null?'В архиве нет отдельной суммы':'Без неизвестных выходов · после издержек'],['target','В плюсе среди выходов с ценой',a.rate==null?'—':pc(a.rate),a.wins+' из '+(a.priced??'—')+' оценённых'],['shield','Просадка · стресс',pc(s.dd),'От пика стресс-баланса']].map(([i,k,v,z])=>'<div class="metric"><div class="label">'+icon(i)+k+'</div><div class="big">'+v+'</div><small>'+z+'</small></div>').join('');
 $('usd').textContent='$57.75';$('conn').textContent=live?L.status:'История';$('conn').className='status '+(live?'':'idle');
 $('activity').innerHTML=[['Сигналы',s.signals],['Выход с ценой',a.priced??'—'],['Цена неизвестна',a.unknown??'—'],['Стресс-списание',usd(a.writeoff)]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
-$('nopen').textContent=+s.open_order+' / 1';let o=book.at(-1);$('pos').textContent=s.open_order?o.mint+' · '+usd(o.size)+' · '+o.kind:'Сейчас нет открытых позиций';
-$('params').innerHTML=[['Размер входа','Авто ≤ '+cfg.percent+'%'],['Задержка заявки',(cfg.delay-1)+' с'],['Выход',cfg.hold?'До '+cfg.hold+' с':'По модели'],['Лимит просадки',cfg.dd+'%']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
-$('model').textContent='Счёт '+money(cfg.profile);$('edit').textContent=live?'Настроить':'Только в потоке';$('edit').disabled=!live;if(!live)$('form').hidden=true
+$('nopen').textContent=+s.open_order+' / 1';let o=book.at(-1);$('pos').textContent=s.open_order&&o?o.mint+' · '+usd(o.size)+' · '+o.kind:'Сейчас нет открытых позиций';
+$('params').innerHTML=[['Размер входа','Авто ≤ '+cfg.percent+'%'],['Задержка заявки','t + '+cfg.delay+' с'],['Выход',cfg.hold?'До '+cfg.hold+' с':'По модели'],['Лимит просадки',cfg.dd+'%']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
+$('model').textContent='Демосчёт '+money(cfg.capital??cfg.profile);
+$('setting-tags').innerHTML='<b>Модель '+money2(cfg.profile)+'</b><b>Старт '+money2(cfg.capital??cfg.profile)+'</b>';
+$('edit').textContent=live?($('form').hidden?'Настроить':'Свернуть'):'Только в потоке';$('edit').disabled=!live;if(!live){$('form').hidden=true;$('edit').setAttribute('aria-expanded','false')}else if(!$('form').hidden){previewSettings(cfg);pauseText(cfg.paused)}
 }
 let tf=1,span=0,right=null,hover=null,drag=null,chartKey='',stepPx=1;
 const canvas=$('chart');
@@ -217,10 +225,67 @@ $('pause').innerHTML=icon('pause');$('pause').onclick=()=>{frozen=!frozen;$('pau
 function flip(v){$('chartarea').hidden=v;$('forecastarea').hidden=!v;$('market').className=v?'':'active';$('forecast').className=v?'active':'';if(!v)pick(idx)}
 $('market').onclick=()=>flip(false);$('forecast').onclick=()=>flip(true);
 $('ranges').onclick=e=>{if(!e.target.dataset.s)return;span=0;right=null;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';flip(false)};
-const fields=[['profile','Счёт и модель, $'],['percent','Макс. вход, %',2.5,5,.5],['threshold','Порог входа, %',0,100,1],['fill','Мин. исполнение, %',0,100,1],['dd','Просадка, %',3,50,1],['losses','Стоп после убытков',1,12,1],['delay','Сдвиг входа t + с',1,6,1],['hold','Макс. удержание, с · 0 = авто',0,60,1]];
+const fields=[
+ ['profile','Профиль модели','Набор обученных весов. Переключение показывает отдельный счёт и не закрывает позиции.'],
+ ['capital','Стартовый демокапитал, $','От $1 до $10 000. Меняет виртуальный баланс, но не переобучает модель и не масштабирует лоты.'],
+ ['percent','Потолок входа, %','Доля свободных денег. Дополнительно действуют ограничение просадки и фиксированные лоты модели.'],
+ ['threshold','Порог входа, %','Отсекает прогнозы с низкой модельной оценкой входа. Выше порог — строже отбор.'],
+ ['fill','Мин. прогноз исполнения, %','Отсекает сигналы с низкой оценкой исполнения. Это прогноз, не гарантия заполнения.'],
+ ['dd','Лимит просадки, %','Задаёт допустимое снижение от пика счёта и ограничивает новый лот.'],
+ ['losses','Стоп после убытков подряд','Блокирует новые сигналы после указанного числа убыточных выходов с ценой.'],
+ ['delay','Сдвиг входа t + секунд','Сигнал в секунду t ждёт котировку ровно в t + сдвиг. Нет котировки — заявка отменяется.'],
+ ['hold','Макс. удержание, секунды','0 — без жёсткого предела. Более короткий лимит может оборвать попытку выхода без цены.']];
+const money2=n=>n==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n);
 function pauseText(v){$('halt').textContent=v?'Разрешить входы':'Пауза входов';$('halt').dataset.paused=v}
-$('edit').onclick=()=>{let f=$('form');f.hidden=!f.hidden;if(f.hidden)return;let c=L.config;$('fields').innerHTML=fields.map(([k,label,min,max,step])=>'<label>'+label+(k==='profile'?'<select name="profile"><option>20</option><option>100</option></select>':'<input required type="number" name="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+c[k]+'">')+'</label>').join('');f.elements.profile.value=c.profile;pauseText(c.paused);$('saved').textContent='';f.scrollIntoView({block:'nearest'})};
-async function save(body){try{let r=await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error();let c=await r.json();pauseText(c.paused);$('saved').textContent='Сохранено · следующий такт';frozen=false;$('pause').textContent='Ⅱ'}catch{$('saved').textContent='Ошибка сохранения'}}
+function buildSettings(c){
+ const f=$('form');let fieldsHtml=fields.map(([k,label,help])=>{
+  const id='setting-'+k,helpId=id+'-hint';
+  const bounds=k==='capital'?[1,10000]:c.limits?.[k];
+  const step=k==='capital'?.01: ['losses','delay','hold'].includes(k)?1:'any';
+  const input=k==='profile'?'<select id="'+id+'" name="'+k+'" aria-describedby="'+helpId+'"><option value="20">Профиль $20</option><option value="100">Профиль $100</option></select>':
+   '<input id="'+id+'" required type="number" name="'+k+'" min="'+bounds[0]+'" max="'+bounds[1]+'" step="'+step+'" value="'+(c[k]??c.profile)+'" aria-describedby="'+helpId+'">';
+  const range=bounds&&k!=='profile'?' <span class="setting-range">Диапазон: '+bounds[0]+'–'+bounds[1]+'</span>':'';
+  return '<div class="setting-field"><label for="'+id+'">'+label+'</label>'+input+'<small id="'+helpId+'">'+help+range+'</small></div>'
+ }).join('');
+ $('fields').innerHTML=fieldsHtml;
+ f.elements.profile.value=c.profile;
+ chooseCapital(c);
+ pauseText(c.paused);
+}
+function chooseCapital(c){
+ const f=$('form'),a=c.accounts?.[f.elements.profile.value];
+ if(a){f.elements.capital.value=a.start;f.elements.capital.disabled=!a.editable}
+ previewSettings(c);
+}
+function previewSettings(c){
+ const f=$('form'),e=f.elements;if(!e.profile)return;
+ const a=c.accounts?.[e.profile.value];if(!a)return;
+ e.capital.disabled=!a.editable;
+ const v=e.capital.valueAsNumber,pp=e.percent.valueAsNumber,dd=e.dd.valueAsNumber;
+ const validCapital=a.editable&&e.capital.validity.valid&&Number.isFinite(v);
+ const initial=validCapital?v:a.start,cash=validCapital?v:a.cash,peak=validCapital?v:a.peak;
+ const pct=cash*pp/100,floor=peak*(1-dd/100),boundsOk=e.percent.validity.valid&&e.dd.validity.valid&&Number.isFinite(pct)&&Number.isFinite(floor);
+ const cap=boundsOk?Math.max(0,Math.min(pct,cash-floor,a.model_sizes.at(-1))):null;
+ const lot=cap==null?null:a.model_sizes.filter(n=>n<=cap).at(-1);
+ $('budget-pct').textContent=money2(boundsOk?pct:null);$('budget-lot').textContent=money2(lot);$('budget-dd').textContent=money2(boundsOk?floor:null);
+ const caution=a.editable?'Старт можно менять до первой заявки на этом профиле.':'Старт закрыт для изменений: у счёта уже есть заявка, позиция или история.';
+ $('capital-state').textContent=caution+(a.locked?' Заблокировано '+money2(a.locked)+'.':'');
+ $('settings-effect').textContent='Предпросмотр · виртуальный старт '+money2(initial)+' · лоты модели: '+a.model_sizes.map(money2).join(' / ')+'. '+(a.occupied?'Слот занят: новая покупка невозможна.':boundsOk&&lot==null?'Ни один обученный лот не помещается в лимиты.':'Показан верхний подходящий лот, не прогноз покупки.');
+}
+$('edit').onclick=()=>{const f=$('form');f.hidden=!f.hidden;$('edit').setAttribute('aria-expanded',String(!f.hidden));$('edit').textContent=f.hidden?'Настроить':'Свернуть';if(f.hidden)return;buildSettings(L.config);$('saved').textContent='';f.elements.profile.focus();f.scrollIntoView({block:'nearest'})};
+$('form').oninput=e=>{if(e.target.name==='profile')chooseCapital(L.config);else previewSettings(L.config);$('saved').textContent='Черновик · не применён'};
+async function save(body){
+ const b=$('apply-settings');b.disabled=true;$('halt').disabled=true;
+ try{
+  let r=await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let msg=await r.json().catch(()=>({}));if(!r.ok)throw Error(msg.error||'Ошибка сохранения');
+  pauseText(msg.paused);
+  if('profile' in body)buildSettings(msg);
+  $('saved').textContent='Сохранено · применяется на следующем такте';
+  frozen=false;$('pause').textContent='Ⅱ'
+ }catch(e){$('saved').textContent=e.message}
+ finally {b.disabled=false;$('halt').disabled=false}
+}
 $('form').onsubmit=e=>{e.preventDefault();save(Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,+v])))};
 $('halt').onclick=()=>save({paused:$('halt').dataset.paused!=='true'});
 </script></body></html>

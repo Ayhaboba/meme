@@ -76,16 +76,21 @@ def validate_mint(value):
 
 
 from agent import Agent,Networks
-from controls import apply,configure
+from controls import apply,configure,paper_capital,validate,limits as SETTING_LIMITS
+from threading import Lock
 from calibration import Shadow
 from oracle import features, FEATURES
 import hashlib
 import uuid
 
+class CapitalLocked(ValueError):
+    pass
+
 class Monitor:
     def __init__(self,target=None,limit=None):
         self.agents={20:Agent(Networks(),limit,paper_policy='strict_one_position'),
                      100:Agent(Networks(ROOT/'usd100'),limit,scale=5,paper_policy='strict_one_position')}
+        self.settings_lock=Lock()
         self.a=self.agents[20]
         self.shadows={k:Shadow() for k in self.agents}
         self.target=target
@@ -119,7 +124,37 @@ class Monitor:
             with self.logpath.open('a',encoding='utf-8') as stream:
                 stream.write(json.dumps(record,ensure_ascii=False,allow_nan=False,separators=(',',':'))+'\n')
 
+    @staticmethod
+    def capital_editable(a):
+        return not (a.book or a.p or a.unresolved or a.locked) and a.cash==a.start and a.peak==a.start
+
+    def settings_view(self,c):
+        return {**c,'capital':self.agents[c['profile']].start,'limits':SETTING_LIMITS,
+                'accounts':{k:dict(start=a.start,cash=a.cash,peak=a.peak,locked=a.locked,
+                                   model_sizes=a.sizes,editable=self.capital_editable(a),
+                                   occupied=a.p is not None or a.unresolved is not None)
+                            for k,a in self.agents.items()}}
+
+    def change_settings(self,changes):
+        if not isinstance(changes,dict):raise ValueError('Ожидается объект настроек.')
+        changes=changes.copy()
+        has_capital='capital' in changes
+        value=paper_capital(changes.pop('capital')) if has_capital else None
+        validate(changes)
+        with self.settings_lock:
+            c=configure({})
+            a=self.agents[changes.get('profile',c['profile'])]
+            if has_capital and value!=a.start:
+                if not self.capital_editable(a):
+                    raise CapitalLocked('Стартовый капитал уже использован. Счёт, журнал и позиции сохранены; для другого старта сначала завершите текущую демосессию и явно запустите новую.')
+                a.start=a.cash=a.peak=value
+            return self.settings_view(configure(changes))
+
     def advance(self,t,bucket):
+        with self.settings_lock:
+            self._advance(t,bucket)
+
+    def _advance(self,t,bucket):
         start=time.perf_counter()
         if self.amm:
             self.amm.poll()
@@ -157,7 +192,7 @@ class Monitor:
                     'position':None if not p else {k:p.get(k) for k in ('mint','size','due','buy','exit_due','deadline')},
                     'review':p['rec']['reviews'][-1] if p and p['rec']['reviews'] and p['rec']['reviews'][-1]['t']==t else None,
                     'summary':a.summary()}
-            self.write_log(dict(type='tick',t=t,recorded_ns=time.time_ns(),status=self.status,config=c,
+            self.write_log(dict(type='tick',t=t,recorded_ns=time.time_ns(),status=self.status,config=dict(c,capital=self.agents[c['profile']].start),
                 trades=[list(r) for r in rows],profiles=records))
 
         for m,rows in bucket.items():
@@ -168,7 +203,7 @@ class Monitor:
         focus=self.target or (self.a.p or {}).get('mint') or (self.a.book[-1]['mint'] if self.a.book else (f or {}).get('mint'))
         def median(v):return sorted(v)[len(v)//2] if v else None
         global snapshot
-        data=dict(config=c,status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
+        data=dict(config=self.settings_view(c),status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
             market_source='Pump.fun',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
         if amm_mode:
@@ -177,10 +212,10 @@ class Monitor:
         snapshot=json.dumps(data,allow_nan=False).encode()
         if self.a.events:print(t,self.a.events,flush=True)
 
-async def run(target=None,limit=None,record=False):
+async def run(target=None,limit=None,record=False,monitor=None):
     from websockets.asyncio.client import connect
     import csv
-    mon=Monitor(target,limit)
+    mon=monitor if monitor is not None else Monitor(target,limit)
     endpoint=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
     if target: mon.amm=pumpswap.Market(target,endpoint,mon.diagnostics)
     subscription=dict(jsonrpc='2.0',id=1,method='logsSubscribe',

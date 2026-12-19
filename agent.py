@@ -89,6 +89,9 @@ class Agent:
         self.p=None
         self.note=status
 
+    def entry_cap(self):
+        return max(0.,min(self.cash*self.percent/100,self.cash-(1-self.drawdown/100)*self.peak,self.sizes[-1]))
+
     def step(self,t,quotes,X=None,pred=None,prior=None,allow=True):
         """quotes maps mint to the FIRST reserve pair. X is known at second close."""
         self.events=[]
@@ -136,7 +139,7 @@ class Agent:
             self.note='UNKNOWN'
             return
         if not keys or not allow or self.p: return
-        cap=min(self.cash*self.percent/100,self.cash-(1-self.drawdown/100)*self.peak,self.sizes[-1])
+        cap=self.entry_cap()
         if self.losses>=self.stop_after or cap<self.sizes[0]:
             self.note='STOP'
             return
@@ -145,7 +148,7 @@ class Agent:
             return
         if pred is None:pred,prior=self.nets.forecast(X)
         args=(pred,X,prior,cap,min(15,self.limit or 15))
-        a,s=select(*args) if self.start==20 else select(*args,sizes=self.sizes)
+        a,s=select(*args,sizes=self.sizes)
         self.n+=len(keys)
         eligible=(prior[:,0]>=self.threshold)&(pred[:,3*K+1]>=self.min_fill)
         j=int(np.argmax(np.where(eligible,s,-np.inf))) if eligible.any() else int(s.argmax())
