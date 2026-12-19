@@ -12,14 +12,14 @@ def main():
     parser.add_argument('--paper',action='store_true',help='Compatibility flag. All modes are paper only.')
     parser.add_argument('--mint',nargs='?',const='')
     parser.add_argument('--record',action='store_true')
-    parser.add_argument('--max-hold',type=int,choices=range(1,16))
+    parser.add_argument('--max-hold',type=int,choices=range(1,61))
     parser.add_argument('--port',type=int,default=8765)
     parser.add_argument('--no-browser',action='store_true')
     args=parser.parse_args()
     if args.mint is not None:
         args.mint=feed.validate_mint(args.mint or input('Mint Solana: '))
     if not args.live and (args.mint or args.record or args.max_hold):parser.error('Требуется --live')
-    configure(dict(hold=args.max_hold or 0))
+    configure(dict(hold=args.max_hold or 60))
     if args.live:
         threading.Thread(target=asyncio.run,args=(feed.run(args.mint,args.max_hold,args.record),),daemon=True).start()
     root=ROOT/'reports'
