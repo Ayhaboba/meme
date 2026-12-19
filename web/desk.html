@@ -44,20 +44,65 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 #research{margin:16px 0 30px}#research p,#research h2,#research .line{margin:10px 0}#orders{font-size:12px}.chartfoot{flex-wrap:wrap}.rhs{display:flex;flex-direction:column;gap:16px;min-width:0}.watch h2{margin-bottom:6px}#statusline{margin:9px 0}.feedhead{flex-wrap:wrap}.feedhead h2{margin-right:auto}.chart .spread{flex-wrap:wrap}.graph{min-height:188px}.graph canvas{width:100%;height:100%}#pos{padding:14px 0 4px;color:#afb5bc;overflow-wrap:anywhere;font-size:13px}#empty{color:var(--down)}.metric .big{overflow-wrap:anywhere}.tabs button:disabled{opacity:.5;cursor:default}#saved{font-size:12px;color:var(--lime)}main{padding-bottom:25px}#form{margin-top:12px}#form .line{margin-top:14px}#form input{width:100%}
 @media(max-width:660px){nav{gap:12px}nav button{font-size:12px}.actions{gap:4px}.quote,.demo{display:none}.chart .tabs button{padding:6px}.card{min-width:0}.metric .big{font-size:21px}#orders{width:100%}.status{font-size:10px}.pad{padding:15px}.grid{grid-template-columns:minmax(0,1fr)}}
 .settings-intro{margin:8px 0 0}.setting-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.setting-tags b{background:#242d20;border:1px solid #354630;border-radius:20px;padding:4px 8px;color:var(--lime);font-size:11px}.setting-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.setting-field{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:11px;background:#15191c;min-width:0}.setting-field label,.setting-field strong{font-size:12px;color:var(--txt)}.setting-field input,.setting-field select{width:100%;max-width:none;min-height:36px;font:inherit;font-size:13px;background:#101315;color:var(--txt);padding-inline:8px}.setting-field small{font-size:11px;line-height:1.35;color:#aab1b8;overflow-wrap:anywhere}.setting-range{display:block;color:#aab1b8;margin-top:3px}.settings-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}.settings-metrics>div{background:#191f1b;border:1px solid #303d2d;border-radius:8px;padding:8px;min-width:0}.settings-metrics small{font-size:10px}.settings-metrics b{color:var(--lime);display:block;font-size:14px;overflow-wrap:anywhere}.settings-footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.settings-status{padding-top:8px;min-height:26px}.settings-warning{color:var(--warm);min-height:19px}.settings-copy{font-size:11px}.settings-footer button:disabled,.setting-field input:disabled{opacity:.55;cursor:not-allowed}@media(max-width:520px){.setting-grid{grid-template-columns:1fr}.settings-metrics b{font-size:13px}.settings-metrics small{font-size:9px}}
+/* Plot and comparisons stay in view together; archive trade detail remains separate. */
+.plot-compare{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:14px;margin-top:8px}
+.plot-compare.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.chart:has(.plot-compare.split){grid-column:1/-1}
+.chart:has(.plot-compare.split)~.watch{grid-column:1/-1}
+.comparebox{border:1px solid #2e3830;background:#101613;border-radius:12px;padding:12px;min-width:0}
+.comparebox .eyebrow{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--lime);text-transform:uppercase}
+.comparebox h2{margin:3px 0 5px}
+.comparebox .splitnote{line-height:1.55;margin-bottom:8px}
+.comparebox #compare-status{color:#d8e6d9;margin-bottom:9px}
+.comparebox #compare-detail{margin:6px 0;font-size:11px;overflow-wrap:anywhere}
+.compare-options{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}
+.compare-options label{display:flex;gap:5px;align-items:center;color:var(--mut);font-size:11px;min-width:0}
+.compare-options select{font-size:11px;padding:5px}
+.model-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.model-card{background:#1b2220;border:1px solid #303933;border-radius:9px;padding:8px;min-width:0}
+.model-card.active-pack{border-color:#83aa52}
+.model-card h3{font-size:12px;line-height:1.25}
+.model-card .role{font-size:10px;color:#b1cc9e}
+.model-card dl{margin:6px 0 0;display:grid;gap:3px}
+.model-card dl div{display:flex;align-items:baseline;gap:3px;justify-content:space-between}
+.model-card dt{font-size:10px;color:#aab8ad}
+.model-card dd{font-size:12px;margin:0;text-align:right;font-weight:700;white-space:nowrap}
+.model-card small{font-size:10px;display:block;margin-top:5px}
+.comparebox details{font-size:11px;color:#b1bab2;margin-top:8px;line-height:1.5}
+.comparebox summary{cursor:pointer;color:var(--lime)}
+.comparebox code{overflow-wrap:anywhere}
+#lastAttempt{overflow-wrap:anywhere}
+nav button#models-jump{color:var(--lime)}
+@media(max-width:720px){.plot-compare.split{grid-template-columns:minmax(0,1fr)}.plot-compare.split #chartarea .graph{min-height:210px!important}}
+@media(max-width:460px){.model-card dl div{display:grid;gap:0;justify-content:stretch}.model-card dd{text-align:left}.comparebox{padding:9px}nav{gap:14px}}
 </style><body><header><div class="wrap row">
 <div class="logo"><svg width="29" height="31" viewBox="0 0 32 32" fill="#c0f769"><path d="M1 15 10 2h21l-5 7H14l-4 6zm0 2h9l4 6h12l5 7H10zm13-1 3-4h13l-6 8h-7z"/></svg>Cented<span class="demo">ДЕМО · ИИ</span></div>
-<nav><button class="active" id="home">Обзор</button><button id="journal">Журнал</button><button id="help">Исследование</button></nav>
+<nav><button class="active" id="home">Обзор</button><button id="models-jump">Модели</button><button id="journal">Журнал</button><button id="help">Исследование</button></nav>
 <div class="actions row"><div class="quote row"><svg width="18" height="17" viewBox="0 0 18 16"><defs><linearGradient id="sol" x1="0" x2="0.5" y2="1"><stop stop-color="#36f2b1"/><stop offset="1" stop-color="#a56afa"/></linearGradient></defs><path fill="url(#sol)" d="M3 0H18L15 4H0ZM0 6H15L18 10H3ZM3 12H18L15 16H0Z"/></svg><span class="mut">SOL</span><b id="usd"></b></div><div class="status" id="conn"></div><div class="controls row"><button class="tool" id="pause" aria-label="Пауза экрана"></button><button class="tool" title="На весь экран" aria-label="На весь экран" id="full" data-icon="full"></button></div></div>
 </div></header>
 <main class="wrap">
 <div id="empty"></div><div class="metrics" id="cards"></div>
 <div class="grid" id="overview">
 <section class="chart panel">
-<div class="spread"><div class="tabs flat"><button class="active" id="market"><i data-icon="wave"></i>Рынок</button><button id="forecast"><i data-icon="line"></i>Прогноз</button></div><div class="tabs" id="ranges"><button class="active" data-s="60">1 мин</button><button data-s="300">5 мин</button><button data-s="900">15 мин</button><button data-s="0">Всё</button></div></div>
-<div id="chartarea" style="display:flex;flex:1;flex-direction:column"><div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div></div>
+<div class="spread"><div class="tabs flat"><button class="active" id="market"><i data-icon="wave"></i>Рынок</button><button id="forecast" aria-pressed="false"><i data-icon="line"></i><span id="forecast-label">Модели</span></button></div><div class="tabs" id="ranges"><button class="active" data-s="60">1 мин</button><button data-s="300">5 мин</button><button data-s="900">15 мин</button><button data-s="0">Всё</button></div></div>
+<div id="plot-compare" class="plot-compare"><div id="chartarea" style="display:flex;flex:1;flex-direction:column"><div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div></div>
 <div class="line" style="margin-top:12px"><div class="tabs" id="period"><button data-tf="1" class="active">1 с</button><button data-tf="5">5 с</button><button data-tf="15">15 с</button><button data-tf="60">1 м</button></div><button id="follow" style="color:var(--lime);margin-left:auto">Сброс</button></div>
 <small id="ohlc" style="font:11px/1.6 monospace;margin-top:8px;white-space:pre-wrap"></small>
 <div class="graph" style="min-height:320px;touch-action:none"><canvas id="chart"></canvas></div><input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"></div>
+<aside id="model-compare" class="comparebox" hidden aria-labelledby="compare-title">
+<div class="eyebrow" id="compare-kicker">Общий снимок · отдельные веса</div>
+<h2 id="compare-title">Сравнение прогнозов</h2>
+<p class="splitnote" id="compare-status"></p><p id="compare-detail"></p>
+<div id="compare-data" hidden>
+<div class="compare-options"><label>Горизонт <select id="compare-horizon" aria-label="Горизонт сравнения"></select></label><label>Уровень лота <select id="compare-lot" aria-label="Уровень лота"><option value="0">Нижний</option><option value="1" selected>Средний</option><option value="2">Верхний</option></select></label></div>
+<div class="model-cards" id="model-cards"></div>
+<p class="splitnote" style="margin-top:8px">Лоты у профилей разные. Не сравнивайте эти числа как тест качества на одинаковом объёме.</p>
+</div>
+<details><summary>Как проверить и что здесь показано</summary>
+<p>Для потока выбери mint пары Pump.fun/SOL до миграции. Первого обмена недостаточно: расчёту нужна независимая финализированная проверка котировки до закрытия секунды. PumpSwap здесь только для графика.</p>
+<p style="margin-top:6px">Проверить без RPC: <code>bash run.sh --preview-models --port 8766</code>. Используются настоящие веса и синтетический поток; заявок и настроек счёта нет.</p>
+<p style="margin-top:6px">Горизонт отсчитывается от модельного входа. Прогноз доходности и P(плюса) не являются P(исполнения). Риск — модельная вероятность просадки позиции на 10% до выхода. H03 и другие архивные эксперименты не подключены к этому потоку.</p>
+</details></aside></div>
 <div hidden id="forecastarea"><h2 id="heading" style="margin:15px 0">Прогноз</h2><div class="scroll"><table><thead><tr><th>Через</th><th>P(плюс)</th><th>Доход</th><th>Риск</th></tr></thead><tbody id="grid"></tbody></table></div><p id="risk"></p></div></section>
 <aside class="panel pad watch">
 <svg class="mesh" id="mesh" viewBox="0 0 290 160" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eyebrow">Мониторинг модели</div><h2 id="model">Cented</h2><span id="token"></span><div class="line"><strong id="action"></strong><small id="age"></small></div><div id="why"></div><div class="mode pill" id="modelmode"><i data-icon="wave"></i>Автоматический вход и выход</div><div class="activity" id="activity"></div><div class="notice" id="notice"></div></aside>
@@ -106,7 +151,7 @@ $('nopen').textContent=+s.open_order+' / 1';let o=book.at(-1);$('pos').textConte
 $('params').innerHTML=[['Размер входа','Авто ≤ '+cfg.percent+'%'],['Задержка заявки','t + '+cfg.delay+' с'],['Выход',cfg.hold?'До '+cfg.hold+' с':'По модели'],['Лимит просадки',cfg.dd+'%']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
 $('model').textContent='Демосчёт '+money(cfg.capital??cfg.profile);
 $('setting-tags').innerHTML='<b>Модель '+money2(cfg.profile)+'</b><b>Старт '+money2(cfg.capital??cfg.profile)+'</b>';
-$('edit').textContent=live?($('form').hidden?'Настроить':'Свернуть'):'Только в потоке';$('edit').disabled=!live;if(!live){$('form').hidden=true;$('edit').setAttribute('aria-expanded','false')}else if(!$('form').hidden){previewSettings(cfg);pauseText(cfg.paused)}
+$('edit').textContent=live&&!L.preview_models?($('form').hidden?'Настроить':'Свернуть'):'Только в потоке';$('edit').disabled=!live||!!L.preview_models;if(!live||L.preview_models){$('form').hidden=true;$('edit').setAttribute('aria-expanded','false')}else if(!$('form').hidden){previewSettings(cfg);pauseText(cfg.paused)}
 }
 let tf=1,span=0,right=null,hover=null,drag=null,chartKey='',stepPx=1;
 const canvas=$('chart');
@@ -191,11 +236,72 @@ function draw(){
  }
  $('ohlc').textContent=clock(cur.time)+' UTC   '+['o','hi','lo','c'].map((f,i)=>'OHLC'[i]+' '+cur[f].toFixed(3)).join('  ')+(legacy?'  · По закрытиям секунд':'  · '+cur.v.toFixed(2)+' SOL')
 }
+const rejectionNames={
+ proof_pending:'Проверка не успела', proof_budget:'Лимит запросов доказательства',
+ ambiguous_slot:'Неизвестен порядок в слоте', regressed_slot:'Устаревший слот',
+ stale_decision_tick:'Секунда решения закрылась', stale_at_decision:'Котировка устарела',
+ clock_order_unproved:'Нельзя доказать доступность по времени', connection_gap:'Разрыв связи',
+ rpc_failure:'Ошибка RPC', finalized_transaction_unavailable:'Финализированная транзакция недоступна',
+ outside_observation_second:'Доказательство пришло после секунды наблюдения',
+ no_exact_finalized_sol_proof:'Нет точного доказательства Pump.fun/SOL',
+ proof_mismatch:'Котировка не совпала с доказательством', ambiguous_trade:'Неоднозначный обмен',
+ superseded_slot:'Пришёл более новый слот', incomplete_or_reverted_trace:'Неполный или отменённый вызов',
+ slot_capacity:'Лимит записей слота', bucket_overflow:'Переполнен буфер секунды',
+ receipt_bucket_mismatch:'Другая секунда получения', untrusted_transport:'Неподтверждённый транспорт',
+ no_slot:'Отсутствует слот', proof_worker_failure:'Ошибка проверки'
+};
+let activePane=null;
+const percentOrDash=v=>Number.isFinite(v)?pc(v):'—';
+function renderCompare(){
+ if(!live)return;
+ const frame=L.comparison?.mint===L.focus?L.comparison:null, sample=!!L.preview_models, gate=L.diagnostics?.curve_quote_gate;
+ $('compare-kicker').textContent=sample?'ОФЛАЙН ТЕСТ · реальный расчёт на искусственном потоке':'PUMP.FUN · одна секунда входных данных';
+ let state='', detail='';
+ if(sample)state='Искусственные котировки, реальные веса. Без RPC, без заявок.';
+ else if(L.market_source==='PumpSwap')state='На PumpSwap показываем рынок, но эти модели обучены на кривой Pump.fun.';
+ else if(!L.target)state='Запусти поток с --mint, чтобы обе модели смотрели один и тот же токен.';
+ else if(!frame)state=!gate?.observed?'Ждём подходящий обмен Pump.fun/SOL. Подписка ещё не означает, что есть котировка.':'Обмены видны, но нет проверенной котировки для расчёта. Это не прогноз WAIT.';
+ else if(L.t>frame.t)state='Нового прогноза нет. Ниже последний снимок, не текущий сигнал.';
+ else state='Прогнозы на одной проверенной секунде. Они не являются заявками.';
+ if(frame)detail='Снимок '+clock(frame.t)+' UTC'+(!sample&&L.t>frame.t?' · '+(L.t-frame.t)+' с назад':'');
+ if(!sample&&gate){
+  detail+=(detail?' · ':'')+'Котировки: получено '+gate.observed+' · допущено '+gate.admitted+' · отклонено '+gate.rejected;
+  const rejected=Object.entries(gate.rejection_totals||{}).sort((a,b)=>b[1]-a[1]).slice(0,2);
+  if(rejected.length)detail+=' · '+rejected.map(([k,n])=>(rejectionNames[k]||k)+' '+n).join(' · ');
+ }
+ $('compare-status').textContent=state;$('compare-detail').textContent=detail;
+ $('compare-data').hidden=!frame;
+ if(!frame)return;
+ const control=$('compare-horizon');
+ if(!control.options.length){
+  control.replaceChildren(...frame.models['20'].horizons.map(h=>new Option(h+' с',h)));
+  control.value='5';
+ }
+ const lot=+$('compare-lot').value,h=+control.value;
+ $('model-cards').innerHTML=['20','100'].map(key=>{
+   const m=frame.models[key], [ev,p,r]=m.grid[m.horizons.indexOf(h)*m.lots.length+lot]||[];
+   const selected=!sample&&+key===L.config.profile;
+   const metrics=[['P(плюса)',p,''],['Доходность',ev,Number.isFinite(ev)?colour(ev):''],['Риск −10%',r,''],['P(исполнения)',m.fill,'']];
+   return '<article class="model-card'+(selected?' active-pack':'')+'"><h3>Веса $'+key+'</h3><span class="role">'+(sample?'Офлайн расчёт':selected?'Выбранный демосчёт':'Второй демосчёт')+'</span><small>Лот '+money2(m.lots[lot])+'</small><dl>'+metrics.map(([label,value,tone])=>'<div><dt>'+label+'</dt><dd class="'+tone+'">'+percentOrDash(value)+'</dd></div>').join('')+'</dl></article>'
+ }).join('')
+}
+function showPane(){
+ const compare=live&&activePane!==false, detail=!live&&activePane===true, open=compare||detail;
+ $('model-compare').hidden=!compare;$('forecastarea').hidden=!detail;
+ $('plot-compare').classList.toggle('split',compare);
+ $('forecast-label').textContent=live?'Модели':'Прогноз сделки';
+ $('market').className=open?'':'active';$('forecast').className=open?'active':'';
+ $('forecast').setAttribute('aria-pressed',String(open));
+ $('market').setAttribute('aria-pressed',String(!open));
+ renderCompare();draw();
+}
+$('compare-horizon').onchange=renderCompare;
+$('compare-lot').onchange=renderCompare;
 function decision(){
 let o=chosen,step=o?.reviews[+$('slider').value-1],f=o?.forecast||L?.prediction;
 $('action').textContent=step?.action||(o?'SIGNAL':L?.note||'WAIT');
 $('age').textContent=step?clock(step.t)+' · прошло '+step.age+' с · котировка возрастом '+step.stale+' с':clock(f?.t);
-$('why').textContent=step?'Оценка при ликвидации '+pc(step.mark)+' · P(продать) '+pc(step.p_sell)+' · лучший срок через '+step.best+' с':f?'P(вход Oracle) '+pc(f.entry)+' · P(исполнение) '+pc(f.fill)+' · сумма '+usd(f.size):'Сбор событий';
+$('why').textContent=step?'Оценка при ликвидации '+pc(step.mark)+' · P(продать) '+pc(step.p_sell)+' · лучший срок через '+step.best+' с':f?'P(вход Oracle) '+pc(f.entry)+' · P(исполнение) '+pc(f.fill)+' · сумма '+usd(f.size):(L?.preview_models?'Офлайн тест: смотри «Модели»':L?.market_source==='PumpSwap'?'Без прогнозов для PumpSwap':L?.comparison?'Параллельные оценки в «Модели»':'Нет допущенной котировки для решения');
 $('heading').textContent=step?'Прогноз по открытой позиции':'Прогноз до покупки';
 let grid=step?.grid||f?.grid.filter((_,i)=>i%3===[.5,.75,1].indexOf(f.size/(live?L.config.profile/20:1)))||[];
 $('grid').innerHTML=grid.map(([ev,p,r],i)=>'<tr class="'+(i+1===(step?.best||f?.horizon)?'chosen':'')+'"><td>'+(i+1)+' с</td><td>'+pc(p/1e4)+'</td><td class="'+colour(ev)+'">'+pc(ev/1e4)+'</td><td>'+pc(r/1e4)+'</td></tr>').join('');
@@ -203,28 +309,28 @@ $('risk').textContent=step?'Риск — вероятность закончит
 draw()}
 function pick(i){idx=i;chosen=book[i];if(live&&!L.summary.open_order)chosen=null;$('orders').value=i;points=live?L.points:(chosen?.points||[]);$('price').textContent=points.length?points.at(-1)[1].toFixed(3):'—';$('slider').hidden=!chosen?.reviews.length;$('token').textContent=(live?L.focus:chosen?.mint)||'Нет событий';$('slider').max=chosen?.reviews.length||0;$('slider').value=$('slider').max;decision()}
 function render(){
-book=live?L.book:A;stats(live?L.summary:R.single);$('stream').className=live?'active':'';$('archive').className=live?'':'active';$('research').hidden=live;
-$('modelmode').textContent=live&&L.market_source==='PumpSwap'?'PumpSwap · только наблюдение':'Автоматический демовход и выход';
+book=live?L.book:A;stats(live?L.summary:R.single);$('stream').className=live?'active':'';if(L?.preview_models)$('stream').disabled=false;$('archive').className=live?'':'active';$('research').hidden=live;
+$('modelmode').textContent=live&&L.market_source==='PumpSwap'?'PumpSwap · только наблюдение':L?.preview_models?'Проверка интерфейса · без демозаявок':'Автоматический демовход и выход';
 $('notice').textContent=live?L.status+(L.diagnostics?' · уведомлений RPC '+L.diagnostics.notifications+' · кривая '+L.diagnostics.target_events+' · PumpSwap: подтверждено покупок '+(L.diagnostics.amm_buy||0)+', продаж '+(L.diagnostics.amm_sell||0)+' из '+(L.diagnostics.amm_events||0)+' событий AMM'+(L.diagnostics.amm_pending_pools?' · проверка пула':'')+(L.diagnostics.amm_lookup_status?' · '+L.diagnostics.amm_lookup_status:'')+(L.diagnostics.last_error?' · ошибка '+L.diagnostics.last_error:''):'')+(L.diagnostics?.amm_pool?' · пул '+L.diagnostics.amm_pool.slice(0,8)+'…':'')+' · '+L.note+' · медиана возраста события кривой '+(L.lag==null?'нет данных':Math.round(L.lag)+' мс')+' · расчёт '+(L.compute||0).toFixed(2)+' мс · поток '+L.trades:'7 октября 2026 UTC · один счёт на 11 отрезков. В журнале ниже — независимые почасовые прогоны. Выбери сделку и двигай ползунок.';
 $('orders').hidden=live;$('orders').innerHTML=book.map((o,i)=>'<option value="'+i+'">'+clock(o.signal)+' · '+o.kind+' · '+(o.kind==='UNKNOWN'?'стресс ': '')+(o.kind==='SELL'||o.kind==='UNKNOWN'?usd(o.pnl):'—')+'</option>').join('');
 $('rows').innerHTML=book.map((o,i)=>'<tr data-i="'+i+'"><td>'+clock(o.signal)+'</td><td>'+usd(o.size)+'</td><td>'+o.initial+' с</td><td>'+clock(o.buy)+'</td><td>'+clock(o.end)+'</td><td>'+(o.buy&&o.end?o.end-o.buy+' с':'—')+'</td><td>'+o.kind+'</td><td>'+pnlCell(o)+'</td></tr>').reverse().join('')||'<tr><td colspan="8">Нет заявок</td></tr>';
-pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)))}
+pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)));showPane()}
 function reverse(){let w=$('window').value;
 $('reverse').innerHTML=R.holdout.reverse.map((r,i)=>'<tr><td>'+['3–5','5–10','10–20','20–50','50–100','100+'][i]+'%</td><td>'+r.count+'</td><td>'+r.matched+'</td>'+['buyers','buy_share','change','repeat'].map(k=>'<td>'+r.diff[k+'_'+w+'s'].toFixed(4)+'</td>').join('')+'</tr>').join('')}
 $('window').innerHTML=[1,3,5,7,10,15,30,60].map(i=>'<option value="'+i+'">'+i+' с</option>').join('');$('window').value=10;$('window').onchange=reverse;
 $('orders').onchange=e=>pick(+e.target.value);$('slider').oninput=decision;$('rows').onclick=e=>{let tr=e.target.closest('[data-i]');if(!live&&tr)pick(+tr.dataset.i)};
-$('archive').onclick=()=>{live=false;render()};$('stream').onclick=()=>{live=true;render()};new ResizeObserver(draw).observe($('chart'));
+$('archive').onclick=()=>{live=false;activePane=null;render()};$('stream').onclick=()=>{live=true;activePane=null;render()};new ResizeObserver(draw).observe($('chart'));
 async function main(){[R,A,L]=await Promise.all(['/results','/examples','/live'].map(get));live=!!L?.summary;render();reverse();
 let v=R.holdout.same_entries;$('comparison').textContent='Адаптивно '+usd(v.adaptive)+' · По плану '+usd(v.initial)+' · 5 с '+usd(v.fixed5)+' · 10 с '+usd(v.fixed10)+' · Oracle 15 с '+usd(v.oracle15);
-if(L!==null){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}},1000)}}
+if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}},1000)}}
 main().catch(e=>$('empty').textContent=e.message);
 
-$('home').onclick=()=>scrollTo(0,0);$('journal').onclick=()=>$('feed').scrollIntoView();$('help').onclick=()=>{live=false;render();$('research').scrollIntoView()};
+$('home').onclick=()=>scrollTo(0,0);$('models-jump').onclick=()=>{activePane=true;showPane();$(live?'model-compare':'forecastarea').scrollIntoView({block:'start'})};$('journal').onclick=()=>$('feed').scrollIntoView();$('help').onclick=()=>{live=false;render();$('research').scrollIntoView()};
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 $('pause').innerHTML=icon('pause');$('pause').onclick=()=>{frozen=!frozen;$('pause').textContent=frozen?'▶':'Ⅱ';$('pause').title=frozen?'Возобновить экран':'Заморозить экран'};
-function flip(v){$('chartarea').hidden=v;$('forecastarea').hidden=!v;$('market').className=v?'':'active';$('forecast').className=v?'active':'';if(!v)pick(idx)}
-$('market').onclick=()=>flip(false);$('forecast').onclick=()=>flip(true);
-$('ranges').onclick=e=>{if(!e.target.dataset.s)return;span=0;right=null;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';flip(false)};
+$('market').onclick=()=>{activePane=false;showPane()};
+$('forecast').onclick=()=>{activePane=true;showPane()};
+$('ranges').onclick=e=>{if(!e.target.dataset.s)return;span=0;right=null;range=+e.target.dataset.s;for(let b of $('ranges').children)b.className=b===e.target?'active':'';draw()};
 const fields=[
  ['profile','Профиль модели','Набор обученных весов. Переключение показывает отдельный счёт и не закрывает позиции.'],
  ['capital','Стартовый демокапитал, $','От $1 до $10 000. Меняет виртуальный баланс, но не переобучает модель и не масштабирует лоты.'],

@@ -8,7 +8,9 @@ from oracle import ROOT
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--live',action='store_true')
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--live',action='store_true')
+    modes.add_argument('--preview-models',action='store_true',help='Локальная проверка UI на реальных весах и синтетических ценах, без RPC.')
     parser.add_argument('--paper',action='store_true',help='Compatibility flag. All modes are paper only.')
     parser.add_argument('--mint',nargs='?',const='')
     parser.add_argument('--record',action='store_true')
@@ -43,6 +45,14 @@ def main():
         # Serve current config before the network handshake or first market tick.
         monitor.advance(int(feed.time.time())-1,{})
         threading.Thread(target=asyncio.run,args=(feed.run(args.mint,args.max_hold,args.record,monitor),),daemon=True).start()
+    preview=None
+    if args.preview_models:
+        from model_view import fixture
+        monitor=feed.Monitor()
+        monitor.advance(int(feed.time.time())-1,{})
+        content=json.loads(feed.snapshot)
+        content.update(fixture(monitor.agents))
+        preview=json.dumps(content,allow_nan=False).encode()
     root=ROOT/'reports'
     examples=gzip.decompress((root/'examples.json.gz').read_bytes())
     summary=(root/'results.json').read_bytes()
@@ -71,7 +81,7 @@ def main():
             elif self.path=='/':content=html
             elif self.path=='/examples':content=examples
             elif self.path=='/results':content=summary
-            elif self.path=='/live':content=feed.snapshot if args.live else b'null'
+            elif self.path=='/live':content=feed.snapshot if args.live else (preview or b'null')
             else:return self.send_error(404)
             self.send_response(200)
             self.send_header('Content-Type',('text/html' if self.path=='/' else 'text/css' if self.path=='/type.css' else 'application/json')+'; charset=utf-8')

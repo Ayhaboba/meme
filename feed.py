@@ -9,6 +9,7 @@ from pathlib import Path
 import struct
 import time
 import pumpswap
+from model_view import comparison_frame
 
 PROGRAM='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
 TAG=bytes([189,219,127,211,78,230,97,238])
@@ -106,6 +107,7 @@ class Monitor:
         self.diagnostics.update(amm_events=0, amm_buy=0, amm_sell=0, amm_pending_pools=0,
             amm_lookup_errors=0, amm_unverified_dropped=0, amm_other_pools=0, amm_lookup_status=None, amm_other_pool_trades=0, amm_pool=None)
         self.amm=None
+        self.comparison=None
         self.logpath=None
         if target:
             folder=Path(os.environ.get('CENTED_SESSION_DIR',ROOT/'data'/'sessions'))
@@ -207,6 +209,8 @@ class Monitor:
                     'position':None if not p else {k:p.get(k) for k in ('mint','size','due','buy','exit_due','deadline')},
                     'review':p['rec']['reviews'][-1] if p and p['rec']['reviews'] and p['rec']['reviews'][-1]['t']==t else None,
                     'summary':a.summary()}
+            if rows and not amm_mode:
+                self.comparison=comparison_frame(self.target,t,records,self.agents)
             self.write_log(dict(type='tick',t=t,recorded_ns=time.time_ns(),status=self.status,config=dict(c,capital=self.agents[c['profile']].start),
                 trades=[list(r) for r in rows],profiles=records,curve_clock=curve_clock))
 
@@ -223,11 +227,11 @@ class Monitor:
         global snapshot
         data=dict(config=self.settings_view(c),status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
-            market_source='Pump.fun',focus_kind=focus_kind,chart_semantics='observation_not_execution',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
+            comparison=self.comparison,target=self.target,market_source='Pump.fun',focus_kind=focus_kind,chart_semantics='observation_not_execution',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
         if self.wait_shadow: data['diagnostics']['wait_shadow']=self.wait_shadow.diagnostic
         if amm_mode:
             data.update(market_source='PumpSwap',points=self.amm.points(),trades=self.amm.count,
-                        last=self.amm.last,note='Наблюдение: модель только для кривой',prediction=None)
+                        last=self.amm.last,note='Наблюдение: модель только для кривой',prediction=None,comparison=None)
         snapshot=json.dumps(data,allow_nan=False).encode()
         if self.a.events:print(t,self.a.events,flush=True)
 
