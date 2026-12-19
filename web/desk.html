@@ -127,6 +127,25 @@ main.risk-open > :not(#risk-pane){display:none!important}
 .risk-activity{padding:15px;display:grid;gap:8px}
 .risk-activity h2{margin:0}.risk-volume{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;min-height:110px;padding:8px 0 0}
 .risk-bin{display:grid;grid-template-rows:1fr auto;gap:6px;justify-items:center;min-width:0;color:#aab8ad;font-size:10px}.risk-bars{height:80px;width:100%;display:flex;align-items:end;justify-content:center;gap:3px;background:#ffffff06;border-bottom:1px solid #ffffff20}.risk-bars i{display:block;width:26%;background:#76d6ad}.risk-bars i+i{background:#f08d9c}
+#launch-scan{padding:clamp(12px,2.4vw,25px)}
+#risk-detail{display:grid;gap:14px}
+#risk-detail[hidden],#launch-scan[hidden]{display:none}
+.scan-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.scan-top h2{margin:0 0 3px}.scan-controls{display:flex;flex-wrap:wrap;gap:7px}
+.scan-controls label{display:grid;gap:4px;color:#aab8ad;font-size:11px}
+.scan-controls select{max-width:100%;padding:5px 8px;border:1px solid #ffffff24;background:#202722;color:#eef6e9;border-radius:6px}
+.scan-list{display:grid;gap:6px;max-height:430px;overflow:auto;scrollbar-color:#556753 transparent}
+.scan-item{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(5,minmax(0,1fr));gap:7px;padding:8px 10px;text-align:left;background:#181f1b;border:1px solid #ffffff21;color:#eef6e9;border-radius:7px;min-width:0;width:100%;align-items:center;font-variant-numeric:tabular-nums}
+.scan-item:hover,.scan-item[aria-pressed=true]{border-color:#9fc478;background:#242d20}
+.scan-item:focus-visible{outline:2px solid #cfe799;outline-offset:-2px}
+.scan-item span{min-width:0;overflow-wrap:anywhere}
+.scan-item small{display:block;color:#aab8ad;font-size:10px;line-height:1.35}
+.scan-item b{font-size:12px}
+.scan-item .scan-mint{font:12px/1.35 monospace}
+#risk-melt{padding:14px 18px}
+#risk-melt h2{margin:0 0 3px}
+#risk-melt[hidden],#launch-scan-controls[hidden]{display:none}
+@media(max-width:580px){.scan-item{grid-template-columns:repeat(2,minmax(0,1fr))}.scan-item .scan-mint-cell{grid-column:span 2}.scan-list{max-height:375px}}
 #risk-tab[aria-pressed=true]{color:var(--lime)}
 @media(max-width:660px){nav{gap:clamp(7px,2.1vw,17px)}nav button{white-space:nowrap}#risk-pane{padding-top:16px}.risk-metric,.risk-signal{padding:10px}.risk-metric strong{font-size:19px}}
 @media(max-width:420px){nav{width:100%;gap:8px;justify-content:space-between}nav button{padding-inline:1px;font-size:11px}.risk-signals{grid-template-columns:1fr}}
@@ -143,6 +162,24 @@ main.risk-open > :not(#risk-pane){display:none!important}
   <div id="risk-mint" class="risk-mint"></div><div id="risk-window" class="risk-statusline"></div>
   <p id="risk-coverage">Получаю данные…</p>
  </div>
+ <section id="launch-scan" class="panel" hidden aria-labelledby="launch-scan-title">
+  <div class="scan-top">
+   <div><h2 id="launch-scan-title">Лента запусков</h2><p id="launch-scan-note"></p></div>
+   <div id="launch-scan-controls" class="scan-controls" hidden>
+    <label>Период<select id="launch-scan-range"><option value="600">10 минут</option><option value="300">5 минут</option></select></label>
+    <label>Сортировка<select id="launch-scan-sort"><option value="recent">Новые сначала</option><option value="volume">Оборот SOL</option><option value="melt">Индекс MELT</option></select></label>
+    <label>Строк<select id="launch-scan-count"><option value="30">30</option><option value="10">10</option><option value="96">Все</option></select></label>
+   </div>
+  </div>
+  <div id="launch-scan-list" class="scan-list" aria-label="Замеченные создания Pump.fun/SOL"></div>
+  <p id="launch-scan-selection"></p>
+  <details><summary>Как включить MELT</summary><p>По умолчанию локальные веса не поставляются. Для некоммерческого исследования обучи их по <a href="https://github.com/Ayhaboba/meme/blob/main/research/melt_launch_risk/RUNTIME.md">инструкции MELT</a> и перезапусти Cented. Без модели список запусков и подробности продолжают работать.</p></details>
+ </section>
+ <div id="risk-detail">
+ <section id="risk-melt" class="panel" hidden aria-labelledby="risk-melt-title">
+  <h2 id="risk-melt-title">MELT · исследовательский индекс</h2>
+  <div id="risk-melt-value"></div><p id="risk-melt-note"></p>
+ </section>
  <div id="risk-metrics" class="risk-grid"></div>
  <section class="panel risk-activity" id="risk-activity" hidden>
   <h2>Оборот по 10 секундам</h2><p id="risk-volume-note"></p>
@@ -155,6 +192,7 @@ main.risk-open > :not(#risk-pane){display:none!important}
   <details id="risk20-details"><summary>Что проверено на истории</summary><p id="risk20-metrics"></p><p id="risk20-data"></p></details>
  </section>
  <div id="risk-signals" class="risk-signals"></div>
+ </div>
 </section>
 
 <div id="empty"></div><div class="metrics" id="cards"></div>
@@ -561,7 +599,7 @@ function pick(i){idx=i;chosen=book[i];if(live&&!L.summary.open_order)chosen=null
 const riskTitles={creator_sale:'Продажи создателя',buyer_roles:'Ранние покупатели',same_slot:'Активность в одном слоте',holder_concentration:'Концентрация владения',trade_concentration:'Концентрация объёма покупок',early_exit:'Продажи ранних покупателей',funding:'Общее финансирование и бандлы',reputation:'Репутация кошельков',survival20:'Активность через 20 минут'};
 const riskStates={observed:'Наблюдение',verified:'Подтверждено',unknown:'Неизвестно',unavailable:'Нет данных',stale:'Неактуально',waiting:'Ожидание',collecting:'Идёт сбор',ready:'Окно завершено',archive:'Архив',partial:'Частично'};
 const riskWindows={launch:'60 с после события создания',observation:'60 с с начала наблюдения',archive:'60 с архивной записи'};
-let RiskArchive=null, riskOpen=false, riskFetchFailed=false;
+let RiskArchive=null, riskOpen=false, riskFetchFailed=false, scanMint=null;
 function rtext(tag,value,cls){
  const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el;
 }
@@ -597,10 +635,93 @@ function renderRisk20(){
  const secondary=pilot?.launchtape?.heads?.activity?.splits;
  $('risk20-data').textContent=secondary?'В независимом LaunchTape не хватило положительных меток для обучения: '+['train','validation','test'].map(s=>rnum(secondary[s]?.pos)).join(' / ')+'. Пропуски не приравнены к смерти.':'';
 }
+const scanStates={incomplete:'Окно с разрывом',collecting:'Сбор окна',ready:'Окно завершено',partial:'Окно с разрывом',interrupted:'Окно с разрывом',stale:'Связь потеряна',waiting:'Ждём запусков'};
+function scanMintShort(mint){return mint.slice(0,8)+'…'+mint.slice(-6)}
+const meltStatus=r=>r?.research_score||r?.melt||null;
+const meltIndex=r=>{const x=meltStatus(r);return x?.status==='provisional'&&Number.isFinite(x.raw_score)?x.raw_score:null};
+const meltReasons={
+ artifact_unavailable:'Локальная модель не загружена.',artifact_missing:'Локальная модель не загружена.',
+ missing_artifact:'Локальная модель не загружена.',warming_up:'Сбор первых 60 секунд ещё идёт.',
+ no_create:'Создание токена не поймано этой подпиской.',window_interrupted:'Окно прервано.',local_model_missing:'Локальная модель не загружена.',
+ unsupported_or_interrupted_prefix:'Окно прервано или не поддерживается моделью.',
+ need_full_60s_window:'Сбор первых 60 секунд ещё идёт.',
+ coverage_or_features_unknown:'Не подтверждена пригодность окна или признаков.',
+ native_prefix_features_unavailable:'Недостаточно пригодных обменов для признаков.'
+};
+const meltText=(r)=>{const index=meltIndex(r);return index===null?'—':rnum(index,3)};
+function renderLaunchScan(){
+ const scan=live&&!riskFetchFailed?L?.launch_scan:null, globalMode=live&&!L?.target&&!L?.preview_models;
+ const section=$('launch-scan'), list=$('launch-scan-list'), note=$('launch-scan-note'), selection=$('launch-scan-selection');
+ section.hidden=live&&!globalMode;
+ $('launch-scan-controls').hidden=!globalMode;
+ if(!globalMode){
+  scanMint=null;
+  list.replaceChildren();selection.textContent='';
+  note.textContent='Автопоиск работает только в live без --mint. Ниже — рыночный архив, не список новых токенов.';
+  return null;
+ }
+ if(!scan){
+  list.replaceChildren();selection.textContent='';
+  note.textContent=riskFetchFailed?'Лента не обновилась. Старые значения скрыты.':'Ждём подключения общей подписки Pump.fun.';
+  return null;
+ }
+ const candidates=Array.isArray(scan.rows)?scan.rows:[];
+ const range=+$('launch-scan-range').value;
+ const sort=$('launch-scan-sort').value;
+ const showing=+$('launch-scan-count').value;
+ const rows=candidates.filter(r=>typeof r.mint==='string'&&Number.isFinite(r.age_s)&&r.age_s>=0&&r.age_s<range);
+ const secondary=(a,b)=>a.age_s-b.age_s||a.mint.localeCompare(b.mint);
+ rows.sort(sort==='melt'?(a,b)=>(meltIndex(b)??-1)-(meltIndex(a)??-1)||secondary(a,b):sort==='volume'?(a,b)=>(b.volume_sol??-1)-(a.volume_sol??-1)||secondary(a,b):secondary);
+ if(scanMint&&!rows.some(r=>r.mint===scanMint))scanMint=null;
+ const picked=rows.find(r=>r.mint===scanMint);
+ const listIndex=list.scrollTop, focusMint=list.contains(document.activeElement)?document.activeElement?.dataset?.mint:null;
+ const nodes=rows.slice(0,showing).map(r=>{
+  const button=rtext('button','','scan-item');button.type='button';button.dataset.mint=r.mint;
+  button.title=r.mint;button.setAttribute('aria-pressed',String(r.mint===scanMint));
+  const cell=(label,value,cls)=>{const span=rtext('span','',cls);span.append(rtext('small',label),rtext('b',value,cls?'scan-mint':null));return span};
+  button.append(cell('Mint',scanMintShort(r.mint),'scan-mint-cell'),cell('Создание получено',clock(r.started_at)+' UTC'),
+   cell('Покупки / продажи',rnum(r.buys)+' / '+rnum(r.sells)),cell('Оборот',rsol(r.volume_sol)),
+   cell('Статус окна',r.state==='collecting'?rnum(r.detail?.elapsed_s)+' / 60 с':scanStates[r.state]||riskStates[r.state]||'Наблюдение'),cell('MELT · индекс',meltText(r)));
+  button.onclick=()=>{scanMint=r.mint;renderRisk()};
+  return button;
+ });
+ list.replaceChildren(...nodes);list.scrollTop=listIndex;
+ if(focusMint)nodes.find(n=>n.dataset.mint===focusMint)?.focus({preventScroll:true});
+ const running=scan.state==='online'||scan.state==='running'||scan.state==='connected'||scan.state==='watching';
+ const limit=Number.isFinite(scan.capacity)?' · хранится до '+rnum(scan.capacity):'';
+ const omitted=Number.isFinite(scan.ignored_capacity)&&scan.ignored_capacity>0?' · пропущено из-за лимита: '+rnum(scan.ignored_capacity):'';
+ const omittedPackets=scan.unattributed_invalid_notices>0?' · неполных пакетов без привязки к mint: '+rnum(scan.unattributed_invalid_notices):'';
+ note.textContent=(running?'Подписка активна. ':scan.state==='offline'||scan.state==='stale'||scan.state==='disconnected'?'Подписка прервана. ':'')+
+  'Замечено запусков: '+rnum(rows.length)+(rows.length>showing?' · показано: '+rnum(showing):'')+limit+omitted+omittedPackets+
+  '. '+(scan.commitment==='finalized'?'Уровень finalized. ':'Уровень confirmed, не независимая финализация. ')+
+  'Подписка может пропустить события. MELT — предварительный индекс, обученный только на токенах, которые затем мигрировали; не вероятность и не торговый сигнал.';
+ selection.textContent=picked?'Выбран '+picked.mint:rows.length?'Нажми строку, чтобы открыть первые 60 секунд по токену.':'Пока нет подходящих событий создания за выбранный период.';
+ return picked||null;
+}
+function renderMeltRisk(row,enabled){
+ const pane=$('risk-melt'), value=$('risk-melt-value'), note=$('risk-melt-note');
+ pane.hidden=!enabled;
+ if(!enabled)return;
+ const score=meltStatus(row), index=meltIndex(row);
+ const why=score?.reason;
+ const scoreLabel=index===null?'Число недоступно':'Предварительный индекс: '+rnum(index,4);
+ value.replaceChildren(rchip(scoreLabel,index===null?'unknown':'observed'));
+ if(index!==null&&score?.model_version)value.append(rchip(score.model_version));
+ const scope='Обучено на когорте впоследствии мигрировавших токенов. Для свежих запусков перенос не доказан. Чем выше число, тем выше риск по метке MELT. Это не вероятность продажи или прибыли.';
+ note.textContent=(index===null?(riskFetchFailed?'Поток не обновился. ':meltReasons[why]||(why?String(why)+'. ':'Нужны замеченное событие создания, пригодные сделки и полное 60-секундное окно. ')):'')+' '+scope;
+}
+$('launch-scan-range').onchange=renderRisk;
+$('launch-scan-sort').onchange=renderRisk;
+$('launch-scan-count').onchange=renderRisk;
 function renderRisk(){
  if(!riskOpen)return;
  renderRisk20();
- const d=live?(riskFetchFailed?null:L?.launch_risk):RiskArchive;
+ const scanRow=renderLaunchScan();
+ const globalMode=live&&!L?.target&&!L?.preview_models;
+ const d=globalMode?scanRow?.detail:live?(riskFetchFailed?null:L?.launch_risk):RiskArchive;
+ $('risk-detail').hidden=globalMode&&!d;
+ const modelRow=globalMode?scanRow:live&&!riskFetchFailed?L?.launch_scan?.rows?.find(r=>r.mint===L.target):null;
+ renderMeltRisk(modelRow,live&&!L?.preview_models&&(!globalMode||!!d));
  const totals=d?.totals||{}, bins=Array.isArray(d?.bins)?d.bins:[];
  $('risk-mint').textContent=d?.mint?'Mint: '+d.mint:live&&L?.target?'Mint: '+L.target:'';
  const status=!d&&riskFetchFailed?'stale':d?.status;
