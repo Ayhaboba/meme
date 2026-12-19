@@ -40,13 +40,14 @@ def main():
             self.end_headers()
             self.wfile.write(payload)
         def do_GET(self):
-            if self.path=='/':content=html
+            if self.path=='/type.css':content=(ROOT/'web/type.css').read_bytes()
+            elif self.path=='/':content=html
             elif self.path=='/examples':content=examples
             elif self.path=='/results':content=summary
             elif self.path=='/live':content=feed.snapshot if args.live else b'null'
             else:return self.send_error(404)
             self.send_response(200)
-            self.send_header('Content-Type',('text/html' if self.path=='/' else 'application/json')+'; charset=utf-8')
+            self.send_header('Content-Type',('text/html' if self.path=='/' else 'text/css' if self.path=='/type.css' else 'application/json')+'; charset=utf-8')
             self.send_header('Content-Length',str(len(content)))
             self.send_header('Cache-Control','no-store')
             self.end_headers()
