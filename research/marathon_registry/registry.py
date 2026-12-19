@@ -12,7 +12,6 @@ KINDS = ("hypothesis", "parameter_variant", "model", "validation")
 DIGESTS = ("prediction_sha", "score_sha", "outcome_sha")
 HEX = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 SAFE_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}")
-FAMILY_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/ ()+,-]{0,159}")
 
 
 def parse(obj):
@@ -21,7 +20,12 @@ def parse(obj):
     rec = {}
     for key in ("author", "experiment_id", "mechanism_id", "family"):
         value = obj.get(key)
-        if not isinstance(value, str) or not (FAMILY_TEXT if key == "family" else SAFE_TEXT).fullmatch(value) or value != value.strip():
+        valid = isinstance(value, str) and value == value.strip()
+        if valid and key == "family":
+            valid = 0 < len(value) <= 160 and value.isprintable()
+        elif valid:
+            valid = bool(SAFE_TEXT.fullmatch(value))
+        if not valid:
             raise ValueError(f"{key} must be a stable short identifier")
         rec[key] = value
     for key, allowed in (("status", STATUSES), ("kind", KINDS)):
