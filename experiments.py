@@ -27,7 +27,7 @@ def replay(net,d,first,p,b,delay=2,limit=None,threshold=.1):
         if a.note=='STOP':break
         quotes={str(d['mints'][m[i]]):tuple(map(float,first[i])) for i in ids}
         a.step(now,quotes,d['X'][ids],p[ids],b[ids],now<=stop)
-    if a.p and 'qty' in a.p:a.close(prev,0.,'UNKNOWN')
+    if a.p and 'qty' in a.p:a.close(prev,0.,'UNKNOWN',reason='end_of_data')
     report=a.summary()
     report['orders']=a.book
     return report

@@ -7,6 +7,21 @@ from decisions import forward,review,select
 from model import predict,K
 from neural import buy,sell
 
+def execution_accounting(book):
+    """Report priced paper closes separately from hypothetical zero-value closes."""
+    priced = [o for o in book if o['kind'] == 'SELL']
+    unknown = [o for o in book if o['kind'] == 'UNKNOWN']
+    known_pnl = sum((o['pnl'] for o in priced), 0.0)
+    stress_writeoff = -sum((o['size'] for o in unknown), 0.0)
+    reasons = defaultdict(int)
+    for o in unknown:
+        reasons[o.get('exit_reason') or 'not_recorded'] += 1
+    return dict(priced_count=len(priced), unknown_count=len(unknown),
+                cancelled_count=sum(o['kind'] == 'CANCEL' for o in book),
+                known_pnl=known_pnl, stress_writeoff=stress_writeoff,
+                stress_pnl=known_pnl + stress_writeoff,
+                unknown_by_reason=dict(sorted(reasons.items())))
+
 class Networks:
     def __init__(self,folder=ROOT):
         self.multi,self.entry,self.exit=[dict(np.load(folder/(name+'.npz'),allow_pickle=False))
@@ -43,14 +58,18 @@ class Agent:
         self.events=[]
         self.trace=[]
 
-    def close(self,t,value,status):
+    def close(self,t,value,status,reason=None):
         p=self.p
         pnl=value-p['size']
         self.cash+=pnl
         self.peak=max(self.peak,self.cash)
         self.dd=max(self.dd,1-self.cash/self.peak)
         self.losses=self.losses+1 if pnl<0 else 0
-        p['rec'].update(end=t,pnl=pnl,kind=status,balance=self.cash)
+        # Preserve legacy accounting for decisions, limits and existing reports.
+        # An unknown exit has no priced proceeds, regardless of its stress P&L.
+        p['rec'].update(end=t,pnl=pnl,kind=status,balance=self.cash,
+                        exit_reason=(reason or 'not_recorded') if status=='UNKNOWN' else 'priced',
+                        proceeds=value if status=='SELL' else None)
         self.events.append([t,status,p['mint'],pnl])
         self.p=None
         self.note=status
@@ -76,14 +95,14 @@ class Agent:
                 if price and p['exit_due']<=t<=p['deadline']:
                     self.close(t,sell(p['qty'],*price),'SELL')
                 elif t>=p['deadline']:
-                    self.close(t,0.,'UNKNOWN')
+                    self.close(t,0.,'UNKNOWN',reason='quote_deadline')
             if self.p and 'qty' in p and 'exit_due' not in p:
                 if price:
                     p.update(quote=price,last=t,feat=X[keys.index(p['mint'])].copy())
                 age=t-p['buy']
                 remaining=p['limit']-age if p['limit'] else 15
                 if remaining<=0:
-                    self.close(t,0.,'UNKNOWN')
+                    self.close(t,0.,'UNKNOWN',reason='holding_limit')
                     return
                 # Beyond the training window use the oldest observed training age.
                 decision=review(self.nets.exit,p['feat'],p,t,age+min(int(self.nets.exit['linear']) if self.nets.exit is not None else 15,remaining))
@@ -142,7 +161,7 @@ class Agent:
     def summary(self):
         completed=[o for o in self.book if o['kind'] in ('SELL','UNKNOWN')]
         return dict(evaluated=self.n,signals=len(self.book),filled=len(completed),
-                    missing=sum(o['kind']=='UNKNOWN' for o in completed),
+                    missing=sum(o['kind']=='UNKNOWN' for o in completed),execution=execution_accounting(self.book),
                     wins=sum(o['pnl']>0 for o in completed),dd=self.dd,net=self.cash-self.start,
                     changed=sum(o['reviews'][-1]['age']+1!=o['initial'] for o in completed if o['reviews']),
                     above15=sum(o['end']-o['buy']>15 for o in completed),open_order=self.p is not None)

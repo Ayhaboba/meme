@@ -1,6 +1,6 @@
 import unittest, json, gzip
 from unittest.mock import patch
-from agent import Agent,Networks
+from agent import Agent,Networks,execution_accounting
 from calibration import Shadow
 from feed import Monitor
 from oracle import np,ROOT,H,Q,features
@@ -36,6 +36,8 @@ class AgentTests(unittest.TestCase):
         a.live(2,{})
         self.assertEqual(a.book[0]['kind'],'CANCEL')
         self.assertEqual(a.cash,20.)
+        self.assertEqual(a.summary()['execution']['cancelled_count'],1)
+        self.assertEqual(a.summary()['execution']['unknown_count'],0)
     def test_change_plan(self):
         for h in (1,5,11,18,40):
             a=Agent(Mock())
@@ -53,12 +55,47 @@ class AgentTests(unittest.TestCase):
         a.live(3,{})
         self.assertEqual(a.cash,19.5)
         self.assertEqual(a.book[0]['kind'],'UNKNOWN')
+        self.assertIsNone(a.book[0]['proceeds'])
+        s=a.summary()
+        self.assertEqual(s['execution']['unknown_by_reason'],{'quote_deadline':1})
+        self.assertEqual(s['execution']['known_pnl'],0.)
+        self.assertEqual(s['execution']['stress_pnl'],s['net'])
+    def test_limit_no_exit_request(self):
+        a=Agent(Mock(),limit=1)
+        with patch('agent.review',return_value=dict(action='HOLD',age=0)):
+            for t in range(3):a.live(t,bucket(t))
+            a.live(3,{})
+        self.assertEqual(a.summary()['execution']['unknown_by_reason'],{'holding_limit':1})
+        self.assertEqual(a.cash,19.5)
     def test_stale(self):
         a=Agent(Mock())
         with patch('agent.review',return_value=dict(action='SELL',age=0)):
             for t in range(3):a.live(t,bucket(t))
             for t in range(3,7):a.live(t,{})
         self.assertEqual(a.book[0]['kind'],'UNKNOWN')
+        self.assertEqual(a.summary()['execution']['unknown_by_reason'],{'quote_deadline':1})
+        self.assertIsNone(a.book[0]['proceeds'])
+        self.assertEqual(a.losses,1)
+    def test_execution_accounting_mixed_outcomes(self):
+        a=Agent(Mock())
+        for size,value,status,reason in (
+            (.5,.75,'SELL',None),(.5,.4,'SELL',None),(.75,0.,'UNKNOWN','end_of_data'),
+        ):
+            rec=dict(mint='m',size=size,kind='OPEN',reviews=[],buy=1)
+            a.book.append(rec)
+            a.p=dict(mint='m',size=size,rec=rec)
+            a.close(2,value,status,reason)
+        a.book.extend([dict(kind='CANCEL'),dict(kind='OPEN')])
+        s=a.summary()
+        x=s['execution']
+        self.assertEqual((x['priced_count'],x['unknown_count'],x['cancelled_count']),(2,1,1))
+        self.assertEqual(x['unknown_by_reason'],{'end_of_data':1})
+        self.assertAlmostEqual(x['known_pnl'],.15)
+        self.assertAlmostEqual(x['stress_writeoff'],-.75)
+        self.assertAlmostEqual(x['stress_pnl'],s['net'])
+        self.assertEqual(a.book[0]['proceeds'],.75)
+        self.assertIsNone(a.book[2]['proceeds'])
+        self.assertEqual(s['filled'],3)  # Legacy field for old reports.
     def test_risk(self):
         a=Agent(Mock())
         a.losses=3
@@ -78,10 +115,18 @@ class AgentTests(unittest.TestCase):
         d=json.loads(feed.snapshot)
         self.assertEqual(d['trades'],1)
         self.assertEqual(len(d['prediction']['grid']),45)
+        self.assertEqual(d['summary']['execution']['priced_count'],0)
     def test_report(self):
         data=json.loads((ROOT/'reports/results.json').read_text())
         with gzip.open(ROOT/'reports/examples.json.gz','rt') as f:orders=json.load(f)
         self.assertEqual(len(orders),sum(data[k]['rolling']['signals'] for k in ('explore','holdout')))
+        x=execution_accounting(orders)
+        priced=[o for o in orders if o['kind']=='SELL']
+        removed=[o for o in orders if o['kind']=='UNKNOWN']
+        self.assertEqual(x['priced_count'],len(priced))
+        self.assertEqual(x['unknown_count'],len(removed))
+        self.assertAlmostEqual(x['stress_pnl'],sum(o['pnl'] for o in priced+removed))
+        self.assertEqual(x['unknown_by_reason'],{'not_recorded':len(removed)} if removed else {})
         for o in orders:
             if o['buy']:
                 self.assertEqual(o['buy']-o['signal'],2)

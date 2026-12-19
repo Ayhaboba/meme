@@ -50,7 +50,7 @@ def run():
                         prev=now
                         if not a.p and (now>stop or a.note=='STOP'):break
                         a.step(now,q,d['X'][ids],p[ids],b[ids],now<=stop)
-                    if a.p:a.close(prev,0.,'UNKNOWN')
+                    if a.p:a.close(prev,0.,'UNKNOWN',reason='end_of_data')
             def stats(a):
                 s=a.summary()
                 return dict(fills=s['filled'],wins=s['wins'],missing=s['missing'],pnl=s['net']*scale,dd=s['dd'])

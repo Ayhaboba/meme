@@ -35,7 +35,7 @@ def audit(name,net,state):
         if state.p or (state.note!='STOP' and now<=t.max()-60):
             q={str(d['mints'][m[i]]):tuple(map(float,first[i])) for i in ids}
             state.step(now,q,d['X'][ids],p[ids],b[ids],now<=t.max()-60)
-    if state.p:state.close(prev,0,'UNKNOWN')
+    if state.p:state.close(prev,0,'UNKNOWN',reason='end_of_data')
     # Research-only overlapping independent entries are never a portfolio.
     def stats(i):
         return dict(n=len(i),fills=int(d['fill'][i].sum()),wins=int((d['pnl'][i,4,1]>0).sum()),
