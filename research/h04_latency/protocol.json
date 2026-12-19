@@ -1,0 +1,17 @@
+{
+  "schema": "meme.h04.archive-profile.v1",
+  "base_commit": "e71953d19726998adea2859d9831fc4c94b60355",
+  "archive": "Cented-Mint.zip",
+  "sha256": "3732459dda85e3ecc78f69894043f1779290b1a64b93148f0fb588eb3668d1c9",
+  "cohort": "pump; already examined late October 15, 2026 UTC; all cases strictly developmental",
+  "opportunities": "one opportunity at first archival observation + 15 seconds per mint; complete 15-second prefix strictly before decision; administrative tail cutoff 30 s; no wallet identities",
+  "prefilter": "require monotone unique (slot, tx_index, instr_index) within each eligible prefix and execution window independently; no future row edits past eligibility; no source completeness proof",
+  "signal": "at least 8 observed events in [decision-15,decision), last positive observed virtual depth, signed buy-minus-sell SOL >0; frozen without fitting",
+  "clock_scenarios": {"prefix_extra_s": [0,1,2], "execution_extra_observed_slots": [0,1,2]},
+  "execution": "reuse H03 fees, shadow state carry net SOL, one second entry/exit plus planned five-second hold; distinct observed token slots within same fixed base window only; do not extend grace with delays; exact order and real-reserve proof not established",
+  "scenarios": "control (0,0), execution-only (0,1),(0,2), prefix-only (1,0),(2,0), joint (1,1),(2,2); pairs are illustration not a mapping from seconds to slots",
+  "match": "same exact decision second, virtual-depth strata <40/40–69.99/≥70 SOL, 15-second count strata <8/8–15/≥16; same frozen opportunities; draw exact number of signals per stratum without replacement over all active candidates, no outcome matching",
+  "account": "WAIT 1000 USD; bank 1000 USD; lots 0.75 and 37.5 USD independently; guards as H03 including 0.1% virtual depth upper proxy and 3-loss stop, one position and persistent UNKNOWN lock; 128 fixed-seed matched paths",
+  "statistics": "coverage, separate statuses, priced mean for the same rows (paired), cash and locked, random differences cash only as stress/strict metric, explicit unmatched opportunities if pair support absent, H03 required reserve delta, incremental priced common support no significance",
+  "stop": "no eligibility claim from virtual-only archive; no segment rejection from reused proxy arithmetic, no role-based features, no new model fit, no trading or August access; live p50/p95 only for directly measured clock difference from same authorized run"
+}
