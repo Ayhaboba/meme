@@ -1,0 +1,25 @@
+{
+  "id": "H02-v1",
+  "freeze": "Before new H02 outcome calculation. Historical 1117/3335 already known from diagnose.py, not a held-out test.",
+  "project_base": "266e5d60a65ab3cf586e214c4f678e012052bdf9",
+  "archive_sha256": "3732459dda85e3ecc78f69894043f1779290b1a64b93148f0fb588eb3668d1c9",
+  "idl_commit": "3c6721a67c0b206b39130b454c8ba22a83ce972e",
+  "suspect": "BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s",
+  "window_seconds": 15,
+  "min_ops": 8,
+  "min_buyers": 3,
+  "control_seed": 465103,
+  "archive_splits": [
+    "july",
+    "earlier",
+    "pump"
+  ],
+  "universe": "all mints, first-seen cohort only, start +15s, t+11 < cohort end, completed second t; no future outcome for selection. Archive excludes launches with no recorded swap; cannot measure them.",
+  "bound": "Distinct direct, signing IDL users with credited associated account whose proven owner agrees; each remaining buy admits 1 unknown ID, possibly already known. This is not beneficial ownership or household count.",
+  "identity": "Only exact finalized Pump SOL transaction identity, direct buy in supported layout; matching buyer signer and associated credited base-token owner; other CPI/proxies unresolved. Independently trusted receipt and same-clock publication before decision required for causal use. Do not equate program user, signer, payer, trader or beneficial owner.",
+  "controls": "raw, mask suspect ID not its trades, stratified seeded placebo permutation preserving suspect BUY incidence per mint. Permutation uses full sample counts, diagnostic falsification only. At early+late strict archive decoded lower/upper (no receipt); lower/upper per decision. Count first hits and all no-hit launches.",
+  "primary": "Paired log loss in nats on *same* priced, fixed raw-rule time: July train, early and late October separate. Fixed C=0.1 standardised logistic; stage/age plus depth, +raw breadth, +strict identified roles, +anonymised confirmed graph. Skip unavailable increments; raw and masked are archived proxies not a replacement for decoded or graph. Preserve non-priced outcomes in every denominator.",
+  "economic": "Secondary paper paths for separate raw, masked, placebo (diagnostic) deterministic entry opportunities with H03 base execution; $1000, $0.75, one position, missing exit locks, stop after 3 losses, 10% starting drawdown/5%/0.1% virtual depth as proxy, WAIT for strict roles. No true tradeability inference; no event before t, no promotion. Net comparisons use common fixed times and separate own entry-time subsets. No after-grace near right edge.",
+  "source_audit": "Attempt read-only finalized RPC sample, fixed newest 12 signatures for program and 12 for suspect; no later choice based on result. Keep failure, nonbuy, unsupported, owner mismatch separate. Sample for decoder verification only, never merged into past. No August or real trades.",
+  "stop": "NO promotion. If no independently current role proofs by historical t, decoded and graph returns and cross-source stability are not identifiable."
+}
