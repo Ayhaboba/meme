@@ -1,5 +1,6 @@
 """Compare exit policies on the same recorded hours, with separate account resets."""
 import json
+import base64,io
 from experiments import *
 from unittest.mock import patch
 from pathlib import Path
@@ -9,7 +10,7 @@ def run():
     for scale in [1,5]:
         net=Networks(ROOT if scale==1 else ROOT/'usd100')
         old=net.exit
-        new=dict(np.load((ROOT if scale==1 else ROOT/'usd100')/'exit60.npz'))
+        new=dict(np.load(io.BytesIO(base64.b64decode(((ROOT if scale==1 else ROOT/'usd100')/'exit60.b64').read_bytes()))))
         for h in [4,5,6]:
             name=f'v2_{h:02}'
             d=read(name);quotes=index_quotes(name,d)
