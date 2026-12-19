@@ -74,6 +74,30 @@ class Example:
     decision_id: str
 
 
+def account_capital(config, account, profile):
+    """Schema 1 UI config.capital describes the displayed profile, not necessarily this one."""
+    displayed, display_capital = config.get('profile'), config.get('capital')
+    if (type(displayed) is not int or displayed not in (20, 100) or not finite(display_capital)
+            or not 1 <= display_capital <= 10_000 or abs(display_capital-round(display_capital,2)) > 1e-7):
+        return None  # no inference for legacy journals without identifiable capital metadata
+    summary = account.get('summary')
+    execution = summary.get('execution') if isinstance(summary, dict) else None
+    if not isinstance(execution, dict):
+        return None
+    cash, locked, net = execution.get('free_cash'), execution.get('locked_cost_basis'), summary.get('net')
+    if not all(map(finite, (cash,locked,net))) or cash < -1e-8 or locked < -1e-8:
+        return None
+    raw = cash + locked - net  # Agent.summary defines net = cash + locked - starting capital.
+    if not isfinite(raw):
+        return None
+    capital = round(raw,2)
+    if not 1 <= capital <= 10_000 or abs(raw-capital) > 1e-7:
+        return None
+    if displayed == int(profile) and abs(capital-display_capital) > 1e-7:
+        return None
+    return capital
+
+
 def collect(paths, profile, horizon_seconds):
     """Pair only lifecycle events of the existing schema, never impute a missing reward."""
     counts = Counter()
@@ -114,15 +138,19 @@ def collect(paths, profile, horizon_seconds):
             require(isinstance(config, dict) and isinstance(p, dict) and isinstance(p.get('events'), list)
                     and isinstance(row.get('status'), str), 'missing tick/profiles/config')
             # Pause and selected display profile do not change positions already executing; all other settings do.
-            policy = {k: v for k, v in config.items() if k not in ('profile', 'paused')}
+            policy = {k: v for k, v in config.items() if k not in ('profile', 'paused', 'capital')}
+            capital = account_capital(config, p, profile)
+            if capital is None:
+                counts['ticks_without_verified_profile_capital'] += 1
             hold, delay = policy.get('hold'), policy.get('delay')
             bounded = (type(hold) is int and type(delay) is int and hold > 0 and delay > 0
                        and hold + delay + 1 <= horizon_seconds)
-            scope = digest({'feature_names': names, 'weights_sha256': base, 'profile': profile, 'policy': policy})
+            scope = digest({'feature_names': names, 'weights_sha256': base, 'profile': profile,
+                            'starting_capital_usd': capital, 'policy': policy})
             discontinuity = (prev_t is not None and t != prev_t + 1) or row['status'] != 'На связи'
             if discontinuity:
                 counts['ticks_with_discontinuity'] += 1
-            if pending is not None and (discontinuity or scope != pending['scope']):
+            if pending is not None and (discontinuity or capital is None or scope != pending['scope']):
                 pending['tainted'] = True
             prev_t, prev_ns, had_tick = t, stamp, True
             counts['ticks'] += 1
@@ -144,8 +172,8 @@ def collect(paths, profile, horizon_seconds):
                              and type(pick.get('horizon')) is int and 1 <= pick['horizon'] <= 60)
                     counts['signals'] += 1
                     pending = {'clock': stamp, 'bought': None, 'scope': scope, 'size': ev[3],
-                               'tainted': discontinuity, 'bounded': bounded, 'exit_window': None,
-                               'decision_id': digest([sid, profile, mint, t, scope]),
+                               'tainted': discontinuity or capital is None, 'bounded': bounded, 'exit_window': None,
+                               'buy_due': t+delay if bounded else None, 'decision_id': digest([sid, profile, mint, t, scope]),
                                'x': (tuple(map(float, x)) + (float(pick['horizon']), float(ev[3]))) if valid else None}
                     if not valid:
                         counts['signals_without_verified_features'] += 1
@@ -161,6 +189,9 @@ def collect(paths, profile, horizon_seconds):
                     require(pending['bought'] is None and stamp > pending['clock'] and ev[3] == pending['size'],
                             'duplicate/mis-timed BUY or position size changed')
                     pending['bought'] = stamp
+                    if pending['buy_due'] is not None and t != pending['buy_due']:
+                        pending['tainted'] = True
+                        counts['buys_outside_signal_delay'] += 1
                     continue
                 if kind == 'EXIT_REQUEST':
                     pos = p.get('position')
@@ -349,7 +380,8 @@ def main(argv=None):
     fit.add_argument('--profile', choices=('20', '100'), required=True)
     fit.add_argument('--validation-start', type=wall, required=True)
     fit.add_argument('--test-start', type=wall, required=True)
-    fit.add_argument('--max-label-seconds', default=75, type=int)
+    fit.add_argument('--max-label-seconds', default=75, type=int,
+                     help='complete bounded label window; at least hold + delay + 1, up to 3600 s')
     fit.add_argument('--min-rows', default=50, type=int)
     fit.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
     fit.add_argument('--out', required=True, type=Path)
@@ -359,7 +391,7 @@ def main(argv=None):
             print(encoded(capability()))
             return 0
         require(args.out.suffix == '.json' and not args.out.exists(), 'output must be a new .json candidate, not an existing file')
-        require(2 <= args.min_rows and 1 <= args.max_label_seconds <= 600, 'invalid minimum sample or horizon')
+        require(2 <= args.min_rows and 1 <= args.max_label_seconds <= 3600, 'invalid minimum sample or horizon')
         if args.device == 'cuda':
             cuda_module()  # Fail explicitly before reading private data; never fallback silently.
         ex, counts, names = collect(args.journals, args.profile, args.max_label_seconds)

@@ -17,42 +17,54 @@ BASE = 1767225600  # 2026-01-01 UTC; fictional fixtures unrelated to all project
 SCOPE = '0'*64
 
 
-def journal(path, day=0, duplicate=False):
+def journal(path, day=0, duplicate=False, *, capital=20., bad_tick=None, hold=20, delay=1):
     start = BASE + day * DAY
     head = dict(type='session', schema=1, session_id='session'+str(day), mint=MINT, created_ns=start*NS,
                 weights_sha256={'20':dict(multi='a'*64,entry='b'*64,exit='c'*64)}, feature_names=['flow','reserve'])
     content = [head]
-    config = dict(hold=20, delay=1, threshold=10, profile=20, paused=False)
+    config = dict(hold=hold, delay=delay, threshold=10, profile=20, paused=False)
 
     def at(t, kind=None, value=0, *, state='На связи', selected=None, xs=None, p=None, settings=None, omit_prev=False):
         if len(content)>1 and not omit_prev:
             for missing in range(content[-1]['t']-start+1,t):
                 at(missing)
-        content.append(dict(type='tick', t=start+t, recorded_ns=(start+t+1)*NS+1, status=state,
-                            config=config if settings is None else settings,
+        conf = (config if settings is None else settings).copy()
+        summary = None
+        if capital is not None:
+            active = 100 if t % 2 else 20
+            conf.update(profile=active, capital=(capital if active==20 else 99.))
+            summary = dict(execution=dict(free_cash=capital-1.4,locked_cost_basis=1.15),net=-.25)
+            if t == bad_tick:
+                conf['capital'] = 9999.
+        content.append(dict(type='tick', t=start+t, recorded_ns=(start+t+1)*NS+1, status=state, config=conf,
                             profiles={'20':dict(action=kind or 'WAIT',events=[[start+t, kind, MINT, value]] if kind else [],
-                                                selected=selected,features=xs,position=p)}))
+                                                selected=selected,features=xs,position=p,summary=summary)}))
 
     def case(t, x, result, failure=None):
         at(t, 'SIGNAL', .75, selected=dict(mint=MINT, t=start+t, horizon=5, size=.75), xs=x)
-        at(t+1,'BUY',.75)
-        pos = dict(mint=MINT,exit_due=start+t+3,deadline=start+t+4)
-        at(t+2,'EXIT_REQUEST',3,p=pos if failure!='no_window' else None)
+        buy = t + delay
+        requested, deadline = buy+1, min(buy+5,buy+hold)
+        at(buy,'BUY',.75)
+        pos = dict(mint=MINT,exit_due=start+requested+1,deadline=start+deadline)
+        at(requested,'EXIT_REQUEST',3,p=pos if failure!='no_window' else None)
         if failure!='skipped_tick':
-            at(t+3, state='Переподключение' if failure=='disconnect' else 'На связи',
+            at(requested+1, state='Переподключение' if failure=='disconnect' else 'На связи',
                settings=dict(config,threshold=1) if failure=='policy_change' else config)
-        at(t+4, 'UNKNOWN' if result is None else 'SELL', -.75 if result is None else result,
-           omit_prev=failure=='skipped_tick')
+        at(deadline if result is None else requested+2, 'UNKNOWN' if result is None else 'SELL',
+           -.75 if result is None else result, omit_prev=failure=='skipped_tick')
 
-    for t,x,result,err in [(5,[1,5],.04,None),(14,[0,3],-.07,None),
-                           (24,[1,2],None,None),(34,[0,4],None,'disconnect'),
-                           (44,[1,4],None,'no_window'),(54,[1,7],-.08,'skipped_tick'),
-                           (64,[1,7],None,'policy_change')]:
-        case(t,x,result,err)
-    at(70, selected=dict(mint=MINT, t=start+70, horizon=5, size=.75), xs=[10,10])
-    at(74,'SIGNAL',.75, selected=dict(mint=MINT, t=start+74, horizon=5, size=.75),xs=[1,4])
-    at(75,'CANCEL')
-    at(82,'SIGNAL',.75, selected=dict(mint=MINT, t=start+82, horizon=5, size=.75),xs=[1,4])
+    for i,(t,x,result,err) in enumerate([(5,[1,5],.04,None),(14,[0,3],-.07,None),
+                                       (24,[1,2],None,None),(34,[0,4],None,'disconnect'),
+                                       (44,[1,4],None,'no_window'),(54,[1,7],-.08,'skipped_tick'),
+                                       (64,[1,7],None,'policy_change')],1):
+        case(t+i*(delay-1),x,result,err)
+    t = 71 + 8*(delay-1)
+    at(t, selected=dict(mint=MINT, t=start+t, horizon=5, size=.75), xs=[10,10])
+    t += 4
+    at(t,'SIGNAL',.75, selected=dict(mint=MINT, t=start+t, horizon=5, size=.75),xs=[1,4])
+    at(t+delay,'CANCEL')
+    t += 7 + delay
+    at(t,'SIGNAL',.75, selected=dict(mint=MINT, t=start+t, horizon=5, size=.75),xs=[1,4])
     if duplicate:
         content.append(content[-1])
     path.write_text(''.join(encoded(row)+'\n' for row in content),encoding='utf-8')
@@ -107,6 +119,47 @@ class FeedbackTests(unittest.TestCase):
             collect([self.journals[0],self.journals[0]],'20',75)
         with self.assertRaisesRegex(Invalid,'regressing'):
             collect([journal(self.root/'repeat.jsonl',duplicate=True)],'20',75)
+
+    def test_profile_capital_scope_is_not_displayed_capital(self):
+        old, _, _ = collect(self.journals[:1],'20',75)
+        custom = journal(self.root/'custom.jsonl',3,capital=10_000.)
+        new, _, _ = collect([custom],'20',75)
+        self.assertEqual(len(new),3)
+        self.assertEqual(len({r.scope for r in new}),1)  # display flips every tick
+        self.assertNotEqual(new[0].scope,old[0].scope)
+        corrupted = journal(self.root/'capital-mismatch.jsonl',4,capital=10_000.,bad_tick=6)
+        broken, counts, _ = collect([corrupted],'20',75)
+        self.assertEqual(len(broken),2)
+        self.assertEqual(counts['ticks_without_verified_profile_capital'],1)
+        self.assertEqual(counts['priced_but_not_eligible'],2)
+
+    def test_legacy_or_incomplete_capital_is_not_inferred(self):
+        missing = journal(self.root/'legacy.jsonl',3,capital=None)
+        rows,counts,_ = collect([missing],'20',75)
+        self.assertFalse(rows)
+        self.assertEqual(counts['ticks_without_verified_profile_capital'],counts['ticks'])
+
+    def test_buy_before_recorded_delay_cannot_label_outcomes(self):
+        path = self.journals[0]
+        events = [json.loads(line) for line in path.read_text().splitlines()]
+        for row in events[1:]:
+            row['config']['delay'] = 2
+        path.write_text(''.join(encoded(row)+'\n' for row in events),encoding='utf-8')
+        rows,counts,_ = collect([path],'20',75)
+        self.assertFalse(rows)
+        self.assertEqual(counts['buys_outside_signal_delay'],7)
+
+    def test_ui_longest_finite_hold_and_delay_have_a_full_purge_window(self):
+        long = [journal(self.root/f'long{i}.jsonl',i,hold=600,delay=60) for i in range(3)]
+        rows,counts,_ = collect(long,'20',660)
+        self.assertFalse(rows)
+        self.assertEqual(counts['signals_unbounded_under_declared_horizon'],27)
+        out = self.root/'long-candidate.json'
+        args=['fit',*map(str,long),'--profile','20','--validation-start','2026-01-02T00:00:00+00:00',
+              '--test-start','2026-01-03T00:00:00+00:00','--min-rows','2','--max-label-seconds','670','--out',str(out)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(args),0)
+        self.assertEqual(json.loads(out.read_bytes())['horizon_seconds'],670)
 
     def test_unavailable_cuda_rejected_before_reading_input(self):
         with patch('feedback.cuda_module',side_effect=Invalid('test CUDA unavailable')), redirect_stderr(io.StringIO()) as stderr:
