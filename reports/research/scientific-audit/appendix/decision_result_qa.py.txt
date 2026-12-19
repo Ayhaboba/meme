@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Independent, read-only QA of the public reproducibility artifacts (no raw tape required)."""
+import csv
+import hashlib
+import json
+from pathlib import Path
+import random
+import sys
+import decision_oracle_probe as p
+D=Path(__file__).resolve().parent
+def run():
+    assert hashlib.sha256((D/'decision_oracle_probe.py').read_bytes()).hexdigest()=='0ad322b987748c07305bd2affd0ccc28bbce88be9b91765e67170fbd6524e7c3'
+    data=json.loads((D/'decision_oracle_observed.json').read_text())
+    support=json.loads((D/'decision_oracle_support.json').read_text())
+    assert data['protocol']=='G1-single-axis-archive-v2-fee-parity'
+    assert data['cohorts']==191 and data['raw']==611799 and data['strict_real_executions']==0
+    for scenario,result in data['scenarios'].items():
+        assert set(result['single_funded_account'])==set(p.AXES)
+        assert set(result['matched_independent_episodes_not_a_portfolio'])==set(p.AXES)
+        for ledger in result['single_funded_account'].values():
+            assert sum(ledger['counts'].values())+ledger['blocked_count']==191
+            assert abs(ledger['cash_and_stress_equity_end'] - (ledger['start']+ledger['priced_pnl']-ledger['locked_cost_basis']))<1e-8
+        for axis,row in result['matched_independent_episodes_not_a_portfolio'].items():
+            assert sum(row['counts'].values())==191
+            if axis not in ('wait','fixed'):
+                assert row['paired_mean_gain_usd']>=-1e-8
+        assert result['single_funded_account']['wait']['cash_and_stress_equity_end']==1000
+    for rows in support.values():
+        assert rows['token']['all_actions_priced']==0 and rows['entry']['all_actions_priced']==5 and rows['hold']['all_actions_priced']==13
+    # Alternative constant-product implementation: differences from invariants, not products of fractions.
+    rng=random.Random(8261); err=0.
+    for i in range(1000):
+        q=rng.choice([.75,37.5]); x=rng.uniform(5,150);X=rng.uniform(5,150); pin=10**rng.uniform(-8,-5);pout=pin*rng.uniform(.25,4)
+        y=x/pin;Y=X/pout;u=(q/p.USD-p.NETWORK)/(1+p.VENUE);k=x*y
+        tok=(y-k/(x+u))*(1-p.SLIP);og=X-X*Y/(Y+tok)
+        other=max(0,(og*(1-p.VENUE)*(1-p.SLIP)-p.NETWORK)*p.USD)-q
+        err=max(err,abs(other-p.value(q,x,pin,X,pout,False)))
+    assert err<1e-8
+    print(f'PASS: 4 scenarios × 8 ledgers, all risk sets, six oracle axes; 1000 independent curve evaluations, max absolute error {err:.3g} USD')
+if __name__=='__main__': run()
