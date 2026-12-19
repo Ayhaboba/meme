@@ -1,0 +1,40 @@
+{
+  "name": "H01-finalized-pilot-v1",
+  "idl": "pump-fun/pump-public-docs@e244b35ba70864c029411e81ed1bbd4dee4d2926",
+  "selection": "First 16 distinct observed SOL create/swap curves ordered by (slot, transaction index, instruction path) from 10 fixed recent blocks spaced by 3 slots, no outcomes used. Retain all rejections.",
+  "block_count": 10,
+  "spacing": 3,
+  "max_panel": 16,
+  "period_s": 1.75,
+  "probe_end_s": 130,
+  "entry_wait_s": 1,
+  "entry_deadline_s": 12,
+  "window_s": 4,
+  "max_rpc_s": 6,
+  "primary_s": 5,
+  "horizons_s": [
+    1,
+    3,
+    5,
+    7,
+    10,
+    15,
+    30,
+    60,
+    120
+  ],
+  "usd_lot": 0.75,
+  "usd_per_sol": 57.75,
+  "network_lamports_each": 130000,
+  "fee_bps": [
+    95,
+    30
+  ],
+  "max_history": 1000,
+  "active_cutoff": 2,
+  "account_usd": 1000,
+  "controls": "One paper entry per eligible mint, strict account first eligible only per simultaneous batch. No own path perturbation, no further slippage, no inclusion claim. A first supported subsequent swap within blockTime window, B first new independent finalized snapshot published in observer window with matching blockTime window. Never reuse stale states. A unresolved counted separately.",
+  "coverage_overall": 0.95,
+  "coverage_by_activity": 0.9,
+  "small_effect": 0.05
+}
