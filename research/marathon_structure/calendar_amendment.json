@@ -1,0 +1,10 @@
+{
+  "schema": "meme.marathon.structure.calendar.boundary-amendment.v1",
+  "replaces": "Original reset-day replay allowed some decision contracts just before UTC midnight to mature in next fold",
+  "rule": "Keep a daily scoring row only if decision_time + 11 seconds is strictly before the next UTC boundary",
+  "max_contract_seconds": 11,
+  "origin": "Frozen archive scenario: 2s entry delay + 1s entry grace + 5s hold + 3s exit grace.",
+  "purpose": "Prevent overlap of new daily wallets by using contractual maximum known at decision, not actual realized labels or P&L.",
+  "fit_remains": "Unsupervised feature thresholds still use all rows on earlier UTC days, no outcomes read for fit.",
+  "reporting": "Correction replaces original July day-fold count; never count original and amended runs as different policies or evidence."
+}

@@ -20,6 +20,8 @@ from research.sequence_retrain import run as harness
 SPEC_PATH=Path(__file__).with_name("calendar_protocol.json")
 SPEC=json.loads(SPEC_PATH.read_text())
 CONFIGS=tuple(SPEC["dispatch_policies"])
+AMENDMENT_PATH=Path(__file__).with_name("calendar_amendment.json")
+AMENDMENT=json.loads(AMENDMENT_PATH.read_text())
 
 
 def order(rows):
@@ -114,6 +116,11 @@ def stats(v):
     return {"median":float(np.median(a)),"p05":float(np.quantile(a,.05)),"p95":float(np.quantile(a,.95))}
 
 
+def intraday_contract(r):
+    midnight=(r.day+1)*86400
+    return r.decision_time+AMENDMENT["max_contract_seconds"] < midnight
+
+
 def prepared_folds(rows):
     tr,_,_=structure.cohorts(rows)
     by_day=defaultdict(list)
@@ -134,7 +141,9 @@ def prepared_folds(rows):
             m=float(np.nanmedian(past_depths))
             if not math.isfinite(m):
                 raise ValueError("no prior available quote reserve for fold")
-            folds.append((day,table[0],marks,past,m))
+            within_day=np.asarray([intraday_contract(r) for r in table[0]],dtype=bool)
+            guarded=[r for r,use in zip(table[0],within_day,strict=True) if use]
+            folds.append((day,guarded,marks[within_day],past,m,int(np.count_nonzero(~within_day))))
         all_training.append((marks,depths))
     if len(folds)!=len(dates):
         raise ValueError("missing preregistered day")
@@ -147,16 +156,16 @@ def run(corpus,output,ledger):
         raise ValueError("corpus not preregistered")
     flags=structure.read_flags(corpus)
     folds=prepared_folds(rows)
-    out={"source_sha":source_sha,"protocol_sha":sha256(SPEC_PATH.read_bytes()).hexdigest(),"rejections":rejects,
-         "folds":[{"utc_day":harness.iso_day(day*86400),"scoring_rows":len(matching),"earlier_rows":len(past)}
-                  for day,matching,marks,past,m in folds],
+    out={"source_sha":source_sha,"protocol_sha":sha256(SPEC_PATH.read_bytes()).hexdigest(),"amendment_sha":sha256(AMENDMENT_PATH.read_bytes()).hexdigest(),"rejections":rejects,
+         "folds":[{"utc_day":harness.iso_day(day*86400),"scoring_rows":len(matching),"earlier_rows":len(past),"quarantined_midnight":quarantined}
+                  for day,matching,marks,past,m,quarantined in folds],
          "planned":len(CONFIGS)*len(SPEC["signal_mechanisms"]),"archive_only":True,"promote":False,"experiments":[]}
     with open(ledger,"w") as log:
         for i,k in enumerate(SPEC["signal_mechanisms"]):
             if k!=list(sparse.SPEC["mechanisms"])[i]:
                 raise ValueError("manifest predictor semantics changed")
             prereg=[]
-            for fi,(day,matching,marks,past,m) in enumerate(folds):
+            for fi,(day,matching,marks,past,m,quarantined) in enumerate(folds):
                 vals=past[:,i]
                 avail=vals[np.isfinite(vals)]
                 if len(avail)<SPEC["min_support"]:

@@ -1,7 +1,7 @@
 from dataclasses import replace
 import unittest
 
-from research.marathon_structure import calendar
+from research.marathon_structure import calendar, continuous
 from research.marathon_structure.test_run import row
 
 
@@ -52,6 +52,21 @@ class DispatchChecks(unittest.TestCase):
         self.assertEqual(n,3)
         self.assertEqual([len(x) for x in paths],[3]*12)
         self.assertEqual(paths,calendar.matched_raw(b,b[1:4],123,12)[0])
+
+    def test_calendar_boundary_uses_contract_not_outcome(self):
+        earlier=row(t=86400-12,id="ok")
+        boundary=row(t=86400-11,id="reject",status="no_fill")
+        self.assertTrue(calendar.intraday_contract(earlier))
+        self.assertFalse(calendar.intraday_contract(boundary))
+        self.assertFalse(calendar.intraday_contract(replace(boundary,label_ready_time=boundary.decision_time+1)))
+
+    def test_continuous_sensitivity_does_not_release_unknown_at_midnight(self):
+        unknown=row(t=86380,id="old",status="unknown")
+        later=row(t=86420,id="new")
+        a=continuous.unchanged_signal_cash([[unknown],[later]],{"old":(False,False),"new":(False,False)})
+        self.assertEqual(a["base"]["counts"]["signals"],2)
+        self.assertEqual(a["base"]["counts"]["attempts"],1)
+        self.assertEqual(a["base"]["free_usd"],19.25)
 
     def test_account_unknown_restricts_after_self_match(self):
         b=book(1,29,59)
