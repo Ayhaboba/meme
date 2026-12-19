@@ -21,6 +21,7 @@ case "${1:-}" in
     "$py" audit.py
     "$py" report.py
     ;;
+  --diagnose) shift; exec "$py" -B diagnose_feed.py "$@";;
   --train100) exec "$py" -B retrain100.py;;
   --compare) exec "$py" -B compare.py;;
   --tests) exec "$py" -B -m unittest -v test_agent;;
