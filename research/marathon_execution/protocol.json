@@ -1,0 +1,16 @@
+{
+  "schema": "meme.marathon.execution.v1",
+  "clock": "archived event seconds, not receipt; all economic checks proxy and never promote",
+  "fixed_signals": "pinned earliest eligible core rows for each mint; full opportunities for paired diagnostics; portable reference always same hash-quarter of opportunities for account, with matching same hour/prior-only depth/activity when possible",
+  "selection_hash": "SHA256(execution-v1: + decision id) mod 4 == 0",
+  "baseline": {"lot": 0.75, "capital": 20, "venue_fee": 0.0125, "sol_usd": 57.75, "network_fee_sol": 0.00013, "slippage": 0.0025, "delay": 2, "entry_grace": 1, "hold": 5, "exit_grace": 3},
+  "fees": "all transparent virtual scenarios; documented 28952/154600 lamports are external PumpSwap context, not transferable fee estimates or achievable speeds",
+  "source_sha": "3732459dda85e3ecc78f69894043f1779290b1a64b93148f0fb588eb3668d1c9",
+  "corpus_sha": "2b4f7522e4606383028043d0fa2a39936537489520312efcb0e145d46b8e5b2a",
+  "cohorts": ["july", "earlier", "pump"],
+  "min_priced": 200,
+  "min_opportunity_pct": 10,
+  "candidate_effect": "positive selected account AND beats matched random when nondegenerate; single reused October UTC day cannot authorize economics, outcome hashes aggregate only",
+  "frozen_when": "before outputs; existing data previously inspected so no fresh holdout",
+  "sealed_august": "not used"
+}
