@@ -5,6 +5,7 @@ import argparse,asyncio,gzip,threading,webbrowser,json
 import feed
 from controls import configure
 from oracle import ROOT
+from mamba_view import archive_volatility
 
 def main():
     parser=argparse.ArgumentParser()
@@ -61,7 +62,7 @@ def main():
     else:
         summary=chart.pop('feature_summary')
         archive_predictions=research.archive_example(summary,f"{chart['mint']}:{chart['decision']}")
-    research_models=json.dumps(dict(archive=archive_predictions,live=research.evaluate(),chart=chart),
+    research_models=json.dumps(dict(archive=archive_predictions,live=research.evaluate(),chart=chart,cryptomamba_ssm=archive_volatility(chart)),
                               ensure_ascii=False,allow_nan=False).encode()
     root=ROOT/'reports'
     examples=gzip.decompress((root/'examples.json.gz').read_bytes())

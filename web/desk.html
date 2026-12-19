@@ -86,6 +86,11 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 #archive-header .archive-identity{font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
 #archive-header strong{font-size:15px;letter-spacing:-.3px}
 #archive-decision-key{color:#d8fba3}
+#mamba-decision-key{color:#9edbff}
+.mamba-card{margin:0 0 12px;border-color:#334852}
+.research-models .mamba-card .reading{color:#9edbff}
+.mamba-card .mamba-meta{font-size:11px;color:#a6bbb9;line-height:1.55}
+
 #market-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
 #archive-log{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;color:#b9cbb6}
 .archive-zoom{border:1px solid var(--line);border-radius:8px;display:flex;align-items:center}.archive-zoom button{font-size:15px;line-height:1;padding:5px 8px;color:var(--lime)}.archive-zoom button+button{border-left:1px solid var(--line)}
@@ -109,7 +114,7 @@ nav button#models-jump{color:var(--lime)}
 <div class="spread"><div class="tabs flat"><button class="active" id="market"><i data-icon="wave"></i>Рынок</button><button id="forecast" aria-pressed="false"><i data-icon="line"></i><span id="forecast-label">Модели</span></button></div><div class="tabs" id="ranges"><button class="active" data-s="60">1 мин</button><button data-s="300">5 мин</button><button data-s="900">15 мин</button><button data-s="0">Всё</button></div></div>
 <div id="plot-compare" class="plot-compare"><div id="chartarea" style="display:flex;flex:1;flex-direction:column">
 <div id="archive-header" hidden><strong>Реальная история токена · архивный повтор</strong><span id="archive-mint" class="archive-identity"></span><small id="archive-meta"></small><small id="archive-coverage"></small></div>
-<div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend" id="trade-legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div><div class="row legend" id="archive-legend" hidden><span id="archive-decision-key">┆ Прогноз</span><span>▥ Нет записи</span><span>▮ Объём SOL</span></div></div>
+<div class="charthead spread"><div class="row"><strong class="big" id="price">—</strong><small>наноSOL</small></div><div class="row legend" id="trade-legend"><span class="orange">● Сигнал</span><span class="green">▲ Вход</span><span class="red">▼ Выход</span></div><div class="row legend" id="archive-legend" hidden><span id="archive-decision-key">┆ Прогноз</span><span id="mamba-decision-key" hidden>┆ CryptoMamba</span><span>▥ Нет записи</span><span>▮ Объём SOL</span></div></div>
 <div class="line" style="margin-top:12px"><div class="tabs" id="period"><button data-tf="1" class="active">1 с</button><button data-tf="5">5 с</button><button data-tf="15">15 с</button><button data-tf="60">1 м</button></div><div id="market-actions"><div class="archive-zoom" id="archive-zoom" hidden><button id="archive-less" aria-label="Уменьшить масштаб">−</button><button id="archive-more" aria-label="Увеличить масштаб">+</button></div><button id="archive-log" hidden aria-pressed="true" aria-label="Логарифмическая шкала цены">LOG цены</button><button id="follow" style="color:var(--lime)">Сброс</button></div></div>
 <small id="ohlc" style="font:11px/1.6 monospace;margin-top:8px;white-space:pre-wrap"></small>
 <div class="graph" style="min-height:320px;touch-action:none"><canvas id="chart" role="img" aria-label="Свечной график цены и объёма"></canvas></div><input type="range" min="0" max="0" value="0" id="slider" aria-label="Шаг решения"></div>
@@ -267,6 +272,13 @@ function draw(){
   const lw=ctx.measureText(label).width+14, lx=Math.max(1,Math.min(width-lw-3,d+5));
   ctx.fillStyle='#273721';ctx.fillRect(lx,10,lw,18);ctx.fillStyle='#d9f9af';ctx.fillText(label,lx+7,23);
  }
+ const mamba=linkedChart&&researchOutputs?.cryptomamba_ssm, mt=Number.isInteger(mamba?.asof)?mamba.asof+1:null;
+ if(mamba?.state==='ok'&&mamba.mint===linkedChart.mint&&Number.isFinite(mt)&&mt>=start&&mt<=end+tf-1){
+  const d=x(mt), label='CryptoMamba '+clock(mt)+' UTC';
+  ctx.setLineDash([3,3]);line(d,8,d,h-22,'#76caff');ctx.setLineDash([]);
+  const lw=ctx.measureText(label).width+14,lx=Math.max(1,Math.min(width-lw-3,d+5));
+  ctx.fillStyle='#21313d';ctx.fillRect(lx,30,lw,18);ctx.fillStyle='#b8e4ff';ctx.fillText(label,lx+7,43);
+ }
  const snap=t=>Math.floor(t/tf)*tf;
  for(let o of linkedChart?[]:live?(L.market_source==='PumpSwap'?[]:book.filter(o=>o.mint===L.focus)):chosen?[chosen]:[]){
   let t=o.reviews[+$('slider').value-1]?.t||o.signal;
@@ -326,6 +338,27 @@ function showResearchModels({isLive,preview=false}){
   if(ok&&m.target_label)add(card,'small',m.target_label,'model-explain');
   if(!ok)add(card,'small',m?.reason||'Данные модели недоступны.','model-explain');
  }
+ const mamba=isLive&&!preview?L?.cryptomamba_ssm:researchOutputs?.cryptomamba_ssm;
+ const liveFresh=!isLive||preview||(Number.isInteger(L?.t)&&Math.abs(Date.now()/1000-L.t)<4);
+ const valid=mamba?.state==='ok'&&liveFresh&&Number.isFinite(mamba.volatility_pct);
+ const mcard=add(block,'article','','model-card mamba-card');mcard.id=isLive?'crypto-mamba-live':'crypto-mamba-archive';
+ add(mcard,'h3','CryptoMamba-SSM');
+ add(mcard,'span',valid?(isLive&&!preview?'Рыночные наблюдения · живой расчёт':'Архивный расчёт'):'Нет прогноза','role');
+ add(mcard,'strong',valid?mamba.volatility_pct.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'—','reading');
+ add(mcard,'span','Прогноз величины колебаний цены за '+(Number.isFinite(mamba?.horizon_s)?mamba.horizon_s:5)+' с','metric-caption');
+ if(valid){
+  add(mcard,'small','На '+clock(mamba.asof+1)+' UTC · '+mamba.observed_bins+'/'+mamba.window_s+' секунд с обменами','mamba-meta');
+  const others=[3,10].filter(h=>Number.isFinite(mamba.horizons?.[h])).map(h=>h+' с: '+mamba.horizons[h].toLocaleString('ru-RU',{maximumFractionDigits:2})+'%');
+  if(others.length)add(mcard,'small',others.join(' · '),'mamba-meta');
+  if(Number.isFinite(mamba.ewma_pct))add(mcard,'small','Простой ориентир EWMA: '+mamba.ewma_pct.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%','mamba-meta');
+  if(!isLive&&!preview)add(mcard,'small','Синяя линия на графике показывает момент этого расчёта.','mamba-meta');
+ }else{
+  add(mcard,'small',(!liveFresh?'Нет свежего обновления живой ленты.':mamba?.reason)||'Модель или входные данные недоступны.','model-explain');
+  if(Number.isFinite(mamba?.elapsed_s))add(mcard,'small',mamba.elapsed_s+'/'+mamba.window_s+' секунд после подключения · с обменами '+mamba.observed_bins,'mamba-meta');
+  else if(Number.isFinite(mamba?.observed_bins))add(mcard,'small',mamba.observed_bins+'/'+mamba.window_s+' секунд с обменами','mamba-meta');
+ }
+ add(mcard,'small','Не направление цены, не сигнал BUY/SELL и не цена исполнения. '+(isLive&&!preview?'Секунды по времени получения данных.':'Секунды по времени архива.'),'model-explain');
+ block.prepend(mcard);
  host.replaceChildren(block);
  function addTerms(card,m){
   if(Number.isFinite(m.horizon_s)&&Number.isFinite(m.lot_usd))add(card,'small',m.horizon_s+' с от входа · лот '+money2(m.lot_usd));
@@ -377,6 +410,7 @@ function syncChart(){
  $('cards').hidden=!!a;$('monitor-watch').hidden=!!a;
  $('archive-header').hidden=!a;$('archive-log').hidden=!a;$('archive-zoom').hidden=!a;
  $('archive-legend').hidden=!a;$('trade-legend').hidden=!!a;
+ $('mamba-decision-key').hidden=!(a&&researchOutputs?.cryptomamba_ssm?.state==='ok');
  $('plot-compare').classList.toggle('archive-scene',!!a);
  $('slider').hidden=!!a||!chosen?.reviews.length;
  $('price').textContent=points.length?points.at(-1)[1].toFixed(3):'—';
@@ -385,7 +419,7 @@ function syncChart(){
   const d=new Date(a.decision*1000).toISOString().slice(0,10);
   $('archive-mint').textContent=a.mint;
   $('archive-meta').textContent=d+' · прогноз '+clock(a.decision)+' UTC · '+a.source;
-  $('archive-coverage').textContent='До линии — данные для моделей, после — история для сравнения, не предсказание. Заявок нет.';
+  $('archive-coverage').textContent='Каждый прогноз использует только свой архивный префикс. Дальше — рынок, не предсказание. Заявок нет.';
  }
  for(let b of $('period').children)b.classList.toggle('active',+b.dataset.tf===tf);
  for(let b of $('ranges').children)b.classList.toggle('active',+b.dataset.s===range)
@@ -429,7 +463,7 @@ $('orders').onchange=e=>{journalInspect=true;activePane=false;pick(+e.target.val
 $('archive').onclick=()=>{live=false;activePane=null;journalInspect=false;render()};$('stream').onclick=()=>{live=true;activePane=null;render()};new ResizeObserver(draw).observe($('chart'));
 async function main(){[R,A,L,researchOutputs]=await Promise.all(['/results','/examples','/live'].map(get).concat(get('/research-models').catch(()=>null)));live=!!L?.summary;render();reverse();
 let v=R.holdout.same_entries;$('comparison').textContent='Адаптивно '+usd(v.adaptive)+' · По плану '+usd(v.initial)+' · 5 с '+usd(v.fixed5)+' · 10 с '+usd(v.fixed10)+' · Oracle 15 с '+usd(v.oracle15);
-if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}},1000)}}
+if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{try{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}}catch{if(live&&!frozen&&activePane!==false)showResearchModels({isLive:true})}},1000)}}
 main().catch(e=>$('empty').textContent=e.message);
 
 $('home').onclick=()=>scrollTo(0,0);$('models-jump').onclick=()=>{activePane=true;showPane();$(live?'model-compare':'archive-models-host').scrollIntoView({block:'start'})};$('journal').onclick=()=>$('feed').scrollIntoView();$('help').onclick=()=>{live=false;render();$('research').scrollIntoView()};

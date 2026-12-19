@@ -10,6 +10,7 @@ import struct
 import time
 import pumpswap
 from model_view import comparison_frame
+from mamba_view import LiveVolatility, empty as empty_volatility
 
 PROGRAM='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
 TAG=bytes([189,219,127,211,78,230,97,238])
@@ -27,7 +28,7 @@ def address(raw):
     return '1'*(len(raw)-len(raw.lstrip(b'\0')))+result
 
 
-def trades(logs,now,received=None,lags=None):
+def trades(logs,now,received=None,lags=None,*,native_rows=None):
     stack=[]
     for line in logs:
         parts=line.split()
@@ -46,6 +47,7 @@ def trades(logs,now,received=None,lags=None):
             if not x or not y or not amount or not qty or abs(now-ts)>15:
                 continue
             # New IDL versions append variable-length instruction and shareholder fields.
+            native=False
             if len(raw)>=262:
                 name_size=struct.unpack_from('<I',raw,258)[0]
                 offset=262+name_size+1+32
@@ -54,8 +56,13 @@ def trades(logs,now,received=None,lags=None):
                     pos=offset+4+34*size
                     if pos+32>len(raw) or address(raw[pos:pos+32]) not in (WSOL,'1'*32):
                         continue
+                    native=True
             if lags is not None:lags.append(1000*(received-ts))
-            yield address(mint),(now,address(user),buy,amount/1e9,x/1e9,y/1e6)
+            mint_key,tick=address(mint),(now,address(user),buy,amount/1e9,x/1e9,y/1e6)
+            # Keep the existing chart and order-admission feeds unchanged.
+            # Shadow features accept only rows with a well-formed explicit native quote field.
+            if native and native_rows is not None:native_rows.append((mint_key,tick))
+            yield mint_key,tick
         except (ValueError,struct.error):
             continue
 
@@ -108,6 +115,7 @@ class Monitor:
             amm_lookup_errors=0, amm_unverified_dropped=0, amm_other_pools=0, amm_lookup_status=None, amm_other_pool_trades=0, amm_pool=None)
         self.amm=None
         self.comparison=None
+        self.volatility=LiveVolatility(target)
         self.logpath=None
         if target:
             folder=Path(os.environ.get('CENTED_SESSION_DIR',ROOT/'data'/'sessions'))
@@ -154,11 +162,11 @@ class Monitor:
                 a.start=a.cash=a.peak=value
             return self.settings_view(configure(changes))
 
-    def advance(self,t,bucket,*,chart_bucket=None,curve_clock=None):
+    def advance(self,t,bucket,*,chart_bucket=None,curve_clock=None,vol_rows=()):
         with self.settings_lock:
-            self._advance(t,bucket,chart_bucket,curve_clock)
+            self._advance(t,bucket,chart_bucket,curve_clock,vol_rows)
 
-    def _advance(self,t,bucket,chart_bucket,curve_clock):
+    def _advance(self,t,bucket,chart_bucket,curve_clock,vol_rows):
         start=time.perf_counter()
         if self.amm:
             self.amm.poll()
@@ -228,6 +236,11 @@ class Monitor:
         data=dict(config=self.settings_view(c),status=self.status,t=t,last=self.last,focus=focus,note=self.a.note,summary=self.a.summary(),
             trades=self.count,book=self.a.book[-100:],points=[b for m,b in self.bars if m==focus],
             comparison=self.comparison,target=self.target,market_source='Pump.fun',focus_kind=focus_kind,chart_semantics='observation_not_execution',prediction=f,lag=median(self.lags),compute=median(self.speeds),shadow=self.shadow.report(),diagnostics=self.diagnostics)
+        prices=[r[-2]/r[-1]*1e9 for r in vol_rows]
+        bar=([t,prices[-1],prices[0],max(prices),min(prices),sum(r[3] for r in vol_rows),len(prices)]
+             if prices else None)
+        data['cryptomamba_ssm']=self.volatility.step(t,bar,online=self.status=='На связи',
+                                                      valid_venue=not amm_mode,now=time.time())
         if self.wait_shadow: data['diagnostics']['wait_shadow']=self.wait_shadow.diagnostic
         if amm_mode:
             data.update(market_source='PumpSwap',points=self.amm.points(),trades=self.amm.count,
@@ -255,6 +268,7 @@ async def run(target=None,limit=None,record=False,monitor=None):
     seen=set()
     recent=deque()
     bucket=defaultdict(list)
+    vol_rows=[]
     second=int(time.time())
     if record:
         (ROOT/'data').mkdir(exist_ok=True)
@@ -270,7 +284,7 @@ async def run(target=None,limit=None,record=False,monitor=None):
             diag=mon.diagnostics['curve_quote_gate']
             diag.update(quotes.total)
             diag.update(last_rejected=trace['rejected'],rejection_totals=dict(quotes.reasons),clock_id=quotes.clock.run_id)
-            mon.advance(second,eligible,chart_bucket=bucket,curve_clock=trace)
+            mon.advance(second,eligible,chart_bucket=bucket,curve_clock=trace,vol_rows=vol_rows)
             if record and (trace['observed'] or trace['followups']):
                 with gzip.open(clockpath,'at',encoding='utf-8') as out:
                     out.write(json.dumps(dict(t=second,curve_clock=trace),separators=(',',':'))+'\n')
@@ -278,6 +292,7 @@ async def run(target=None,limit=None,record=False,monitor=None):
                 with gzip.open(path,'at') as out:
                     csv.writer(out).writerows((m,t,w,'buy' if b else 'sell',v,x,x/y) for m,rows in bucket.items() for t,w,b,v,x,y in rows)
             bucket.clear()
+            vol_rows.clear()
             second+=1
     backoff=2
     while True:
@@ -289,6 +304,7 @@ async def run(target=None,limit=None,record=False,monitor=None):
                 subscription_id=reply['result']
                 advance()
                 mon.status='На связи'
+                mon.volatility.reset(connected_at=int(time.time()))
                 if mon.wait_shadow: mon.wait_shadow.queue_event('online')
                 print('Подписка подтверждена. Ожидание обменов '+('Pump.fun или PumpSwap (SOL).' if target else 'Pump.fun.'),flush=True)
                 backoff=2
@@ -322,13 +338,15 @@ async def run(target=None,limit=None,record=False,monitor=None):
                                 mon.diagnostics['amm_events']+=1
                                 mon.amm.push(event,received,slot)
                     selected=[]
-                    for mint,tick in trades(data['logs'],second,received,mon.lags):
+                    native_rows=[] if target else None
+                    for mint,tick in trades(data['logs'],second,received,mon.lags,native_rows=native_rows):
                         mon.diagnostics['pump_events']+=1
                         if target is None or mint==target:
                             mon.diagnostics['target_events']+=1
                             bucket[mint].append(tick)
                             selected.append((mint,tick))
                             if mon.diagnostics['target_events']==1: print('Первый обмен получен:',mint,flush=True)
+                    if native_rows:vol_rows.extend(tick for mint,tick in native_rows if mint==target)
                     if selected:
                         decoded=quotes.clock.stamp()  # after full IDL decode, not merely JSON parsing
                         packet=(rx[1],int(received),message['params']['result'].get('context',{}).get('slot'),sig,data['logs'])
@@ -343,10 +361,19 @@ async def run(target=None,limit=None,record=False,monitor=None):
             quotes.disconnect()
             if mon.wait_shadow: mon.wait_shadow.queue_event('offline')
             mon.status='Переподключение'
+            mon.volatility.reset()
+            # The last published number must disappear as soon as the disconnect is known.
+            global snapshot
+            if snapshot:
+                frame=json.loads(snapshot)
+                if 'cryptomamba_ssm' in frame:
+                    frame['cryptomamba_ssm']=empty_volatility('Подписка оборвалась. Собираем новое окно.', 'stale')
+                    snapshot=json.dumps(frame,allow_nan=False).encode()
             mon.diagnostics['last_error']=f'{type(exc).__name__}: {exc}'[:300]
             for a in mon.agents.values():a.windows.clear()
             for sh in mon.shadows.values():sh.wait.clear()
             bucket.clear()
+            vol_rows.clear()
             print('Ошибка потока:',mon.diagnostics['last_error'],flush=True)
             for _ in range(backoff):
                 await asyncio.sleep(1)
