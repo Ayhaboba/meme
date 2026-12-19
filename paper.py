@@ -6,6 +6,7 @@ import feed
 from controls import configure
 from oracle import ROOT
 from mamba_view import archive_volatility
+from launch_risk import archive_risk
 
 def main():
     parser=argparse.ArgumentParser()
@@ -64,6 +65,7 @@ def main():
         archive_predictions=research.archive_example(summary,f"{chart['mint']}:{chart['decision']}")
     research_models=json.dumps(dict(archive=archive_predictions,live=research.evaluate(),chart=chart,cryptomamba_ssm=archive_volatility(chart)),
                               ensure_ascii=False,allow_nan=False).encode()
+    launch_risk=json.dumps(archive_risk(chart),ensure_ascii=False,allow_nan=False).encode()
     root=ROOT/'reports'
     examples=gzip.decompress((root/'examples.json.gz').read_bytes())
     summary=(root/'results.json').read_bytes()
@@ -93,6 +95,7 @@ def main():
             elif self.path=='/examples':content=examples
             elif self.path=='/results':content=summary
             elif self.path=='/research-models':content=research_models
+            elif self.path=='/launch-risk':content=launch_risk
             elif self.path=='/live':content=feed.snapshot if args.live else (preview or b'null')
             else:return self.send_error(404)
             self.send_response(200)

@@ -106,12 +106,51 @@ select,input[type=number]{background:#181b1e;border:1px solid #303436;border-rad
 nav button#models-jump{color:var(--lime)}
 @media(max-width:720px){.plot-compare.split{grid-template-columns:minmax(0,1fr)}.plot-compare.split #chartarea .graph{min-height:210px!important}}
 @media(max-width:460px){.model-card dl div{display:grid;gap:0;justify-content:stretch}.model-card dd{text-align:left}.comparebox{padding:9px}nav{gap:14px}}
+
+main.risk-open > :not(#risk-pane){display:none!important}
+#risk-pane{padding:24px 0 42px;display:grid;gap:14px}
+#risk-pane[hidden]{display:none}
+.risk-hero{position:relative;overflow:hidden;padding:clamp(17px,3vw,34px);background:radial-gradient(ellipse at 94% 0%,#293922 0%,transparent 55%),#161b18}
+.risk-hero .eyebrow{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#b4cf91}
+.risk-hero h1{font-size:clamp(24px,4vw,36px);line-height:1.13;color:#eef6e9;margin:8px 0;letter-spacing:-.02em}
+.risk-hero p,#risk-pane p{margin:8px 0;color:#aab8ad;font-size:13px;line-height:1.48}
+.risk-mint{overflow-wrap:anywhere;font:12px/1.5 monospace;color:#d0dfd1}
+.risk-statusline{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+.risk-chip{background:#ffffff0b;border:1px solid #ffffff17;color:#d0dfd1;padding:5px 8px;border-radius:20px;font-size:11px;display:inline-block}
+.risk-chip[data-status=observed],.risk-chip[data-status=verified]{color:#abe4aa;border-color:#48764e}
+.risk-chip[data-status=unknown],.risk-chip[data-status=unavailable]{color:#e1c4a0;border-color:#644e37}
+.risk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.risk-metric,.risk-signal{background:#161b19;border:1px solid #ffffff15;border-radius:12px;min-width:0;padding:13px 15px}
+.risk-metric small{color:#aab8ad;display:block;font-size:12px}.risk-metric strong{display:block;color:#edf5ee;font-size:24px;margin-top:4px;font-variant-numeric:tabular-nums}
+.risk-signal h3{margin:3px 0 9px;font-size:15px}.risk-signal strong{font-size:16px;display:block;overflow-wrap:anywhere;margin-top:8px}
+.risk-signals{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.risk-activity{padding:15px;display:grid;gap:8px}
+.risk-activity h2{margin:0}.risk-volume{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;min-height:110px;padding:8px 0 0}
+.risk-bin{display:grid;grid-template-rows:1fr auto;gap:6px;justify-items:center;min-width:0;color:#aab8ad;font-size:10px}.risk-bars{height:80px;width:100%;display:flex;align-items:end;justify-content:center;gap:3px;background:#ffffff06;border-bottom:1px solid #ffffff20}.risk-bars i{display:block;width:26%;background:#76d6ad}.risk-bars i+i{background:#f08d9c}
+#risk-tab[aria-pressed=true]{color:var(--lime)}
+@media(max-width:660px){nav{gap:clamp(7px,2.1vw,17px)}nav button{white-space:nowrap}#risk-pane{padding-top:16px}.risk-metric,.risk-signal{padding:10px}.risk-metric strong{font-size:19px}}
+@media(max-width:420px){nav{width:100%;gap:8px;justify-content:space-between}nav button{padding-inline:1px;font-size:11px}.risk-signals{grid-template-columns:1fr}}
 </style><body><header><div class="wrap row">
 <div class="logo"><svg width="29" height="31" viewBox="0 0 32 32" fill="#c0f769"><path d="M1 15 10 2h21l-5 7H14l-4 6zm0 2h9l4 6h12l5 7H10zm13-1 3-4h13l-6 8h-7z"/></svg>Cented<span class="demo">ДЕМО · ИИ</span></div>
-<nav><button class="active" id="home">Обзор</button><button id="models-jump">Модели</button><button id="journal">Журнал</button><button id="help">Исследование</button></nav>
+<nav><button class="active" id="home">Обзор</button><button id="models-jump">Модели</button><button id="risk-tab" type="button" aria-pressed="false" aria-controls="risk-pane">Риск запуска</button><button id="journal">Журнал</button><button id="help">Исследование</button></nav>
 <div class="actions row"><div class="quote row"><svg width="18" height="17" viewBox="0 0 18 16"><defs><linearGradient id="sol" x1="0" x2="0.5" y2="1"><stop stop-color="#36f2b1"/><stop offset="1" stop-color="#a56afa"/></linearGradient></defs><path fill="url(#sol)" d="M3 0H18L15 4H0ZM0 6H15L18 10H3ZM3 12H18L15 16H0Z"/></svg><span class="mut">SOL</span><b id="usd"></b></div><div class="status" id="conn"></div><div class="controls row"><button class="tool" id="pause" aria-label="Пауза экрана"></button><button class="tool" title="На весь экран" aria-label="На весь экран" id="full" data-icon="full"></button></div></div>
 </div></header>
-<main class="wrap">
+<main class="wrap" id="workspace">
+<section id="risk-pane" hidden aria-labelledby="risk-title">
+ <div class="panel risk-hero"><div class="eyebrow">Pump.fun · наблюдение за токеном</div>
+  <h1 id="risk-title" tabindex="-1">Риск запуска</h1>
+  <p>Первые 60 секунд: объём, участники и доказательства. Это не рейтинг безопасности и не сигнал на покупку.</p>
+  <div id="risk-mint" class="risk-mint"></div><div id="risk-window" class="risk-statusline"></div>
+  <p id="risk-coverage">Получаю данные…</p>
+ </div>
+ <div id="risk-metrics" class="risk-grid"></div>
+ <section class="panel risk-activity" id="risk-activity" hidden>
+  <h2>Оборот по 10 секундам</h2><p id="risk-volume-note"></p>
+  <div id="risk-vol" class="risk-volume" aria-label="Объём покупок и продаж по интервалам"></div>
+ </section>
+ <div id="risk-signals" class="risk-signals"></div>
+</section>
+
 <div id="empty"></div><div class="metrics" id="cards"></div>
 <div class="grid" id="overview">
 <section class="chart panel">
@@ -513,24 +552,90 @@ $('grid').innerHTML=grid.map(([ev,p,r],i)=>'<tr class="'+(i+1===(step?.best||f?.
 $('risk').textContent=step?'Риск — вероятность закончить с потерей от 10% к сумме покупки.':'Риск — вероятность просадки позиции от 10% до выхода. При отсутствии цены возможна полная потеря.';
 draw()}
 function pick(i){idx=i;chosen=book[i];if(live&&!L.summary.open_order)chosen=null;$('orders').value=i;points=live?L.points:(chosen?.points||[]);$('price').textContent=points.length?points.at(-1)[1].toFixed(3):'—';$('slider').hidden=!chosen?.reviews.length;$('token').textContent=(live?L.focus:chosen?.mint)||'Нет событий';$('slider').max=chosen?.reviews.length||0;$('slider').value=$('slider').max;decision()}
+const riskTitles={creator_sale:'Продажи создателя',buyer_roles:'Ранние покупатели',same_slot:'Активность в одном слоте',holder_concentration:'Концентрация владения',trade_concentration:'Концентрация объёма покупок',early_exit:'Продажи ранних покупателей',funding:'Общее финансирование и бандлы',reputation:'Репутация кошельков',survival20:'Активность через 20 минут'};
+const riskStates={observed:'Наблюдение',verified:'Подтверждено',unknown:'Неизвестно',unavailable:'Нет данных',stale:'Неактуально',waiting:'Ожидание',collecting:'Идёт сбор',ready:'Окно завершено',archive:'Архив',partial:'Частично'};
+const riskWindows={launch:'60 с после события создания',observation:'60 с с начала наблюдения',archive:'60 с архивной записи'};
+let RiskArchive=null, riskOpen=false, riskFetchFailed=false;
+function rtext(tag,value,cls){
+ const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el;
+}
+function rchip(text,status){const el=rtext('span',text,'risk-chip');if(status)el.dataset.status=status;return el}
+const rnum=(x,d=0)=>Number.isFinite(x)?new Intl.NumberFormat('ru-RU',{maximumFractionDigits:d}).format(x):'—';
+const rsol=x=>Number.isFinite(x)?(x>0&&x<.000001?'<0,000001':rnum(x,6))+' SOL':'—';
+function renderRisk(){
+ if(!riskOpen)return;
+ const d=live?(riskFetchFailed?null:L?.launch_risk):RiskArchive;
+ const totals=d?.totals||{}, bins=Array.isArray(d?.bins)?d.bins:[];
+ $('risk-mint').textContent=d?.mint?'Mint: '+d.mint:live&&L?.target?'Mint: '+L.target:'';
+ const status=!d&&riskFetchFailed?'stale':d?.status;
+ const tags=[rchip(live?'Живой поток':'Архивный пример'),rchip(riskStates[status]||'Нет данных',status)];
+ if(d?.window_kind)tags.push(rchip(riskWindows[d.window_kind]||'Окно наблюдения'));
+ if(Number.isFinite(d?.window_start)&&Number.isFinite(d?.window_end))tags.push(rchip(clock(d.window_start)+'–'+clock(d.window_end)+' UTC'));
+ $('risk-window').replaceChildren(...tags);
+ const source=d?.source, observedBins=bins.some(b=>Number.isFinite(b.volume_sol));
+ const wording=live
+     ? 'Это события, полученные подпиской; полнота доставки независимо не проверена. Адрес из события не доказывает личность владельца.'
+     : 'Реальные рыночные данные архива; этот отрезок не считается первой минутой жизни токена.';
+ $('risk-coverage').textContent=riskFetchFailed&&live?'Не удалось обновить поток. Предыдущие значения скрыты.'
+     : (typeof source==='string'&&source?source+' · ':'')+(d?.coverage_note||wording);
+ const pairs=[['Обмены',rnum(totals.trades)],['Покупки / продажи',rnum(totals.buy_count)+' / '+rnum(totals.sell_count)],['Оборот',rsol(totals.volume_sol)],
+   ['Секунды с обменами',rnum(totals.active_seconds)+' / '+rnum(d?.elapsed_s)],['Оборот 0–30 с',rsol(totals.first_half_sol)],['Оборот 30–60 с',rsol(totals.second_half_sol)]];
+ $('risk-metrics').replaceChildren(...pairs.map(([label,value])=>{
+  const box=rtext('div','','risk-metric');box.append(rtext('small',label),rtext('strong',value));return box;
+ }));
+ $('risk-activity').hidden=!observedBins;
+ if(observedBins){
+  const legend=$('risk-volume-note');
+  if(d?.directional===false)legend.textContent='Общий объём. Стороны сделок из этого архива неизвестны.';
+  else legend.replaceChildren(rtext('span','Покупки','green'),document.createTextNode(' · '),rtext('span','Продажи','red'),document.createTextNode('. Пустой интервал не доказывает тишину рынка.'));
+  const max=Math.max(0,...bins.map(b=>Number.isFinite(b.volume_sol)?b.volume_sol:(b.buy_sol||0)+(b.sell_sol||0)));
+  $('risk-vol').replaceChildren(...bins.map((b,i)=>{
+   const el=rtext('div','','risk-bin'), bars=rtext('div','','risk-bars');
+   const start=b.offset_s??i*10, directional=Number.isFinite(b.buy_sol)||Number.isFinite(b.sell_sol);
+   const desc=directional?'покупки '+rnum(b.buy_sol,3)+', продажи '+rnum(b.sell_sol,3)+' SOL':
+     Number.isFinite(b.volume_sol)?'общий объём '+rnum(b.volume_sol,3)+' SOL; стороны неизвестны':'нет наблюдений';
+   bars.setAttribute('aria-label',start+'–'+(start+10)+' с: '+desc);bars.title=bars.getAttribute('aria-label');
+   for(const v of (directional?[b.buy_sol,b.sell_sol]:[b.volume_sol])){
+    if(Number.isFinite(v)&&v>0&&max){const bar=document.createElement('i');bar.style.height=(100*v/max)+'%';if(!directional)bar.style.background='#94a8cc';bars.append(bar)}
+    else bars.append(document.createElement('i'));
+   }
+   el.append(bars,rtext('span',start+'–'+(start+10)+'с'));return el;
+  }));
+ }
+ const items=Array.isArray(d?.signals)?d.signals:[];
+ $('risk-signals').replaceChildren(...items.map(q=>{
+  const card=rtext('article','','risk-signal');card.append(rtext('h3',riskTitles[q.id]||q.title||q.id),rchip(riskStates[q.status]||'Нет данных',q.status));
+  if(typeof q.value==='string'||Number.isFinite(q.value)) card.append(rtext('strong',q.value));
+  if(q.detail)card.append(rtext('p',q.detail));return card;
+ }));
+}
+function showRisk(open){
+ riskOpen=open;
+ $('workspace').classList.toggle('risk-open',open);
+ $('risk-pane').hidden=!open;
+ $('risk-tab').setAttribute('aria-pressed',String(open));
+ $('home').classList.toggle('active',!open);
+ if(open){renderRisk();scrollTo(0,0);$('risk-title').focus({preventScroll:true})}
+}
+
 function render(){
 book=live?L.book:A;stats(live?L.summary:R.single);$('stream').className=live?'active':'';if(L?.preview_models)$('stream').disabled=false;$('archive').className=live?'':'active';$('research').hidden=live;
 $('modelmode').textContent=live&&L.market_source==='PumpSwap'?'PumpSwap · только наблюдение':L?.preview_models?'Проверка интерфейса · без демозаявок':'Автоматический демовход и выход';
 $('notice').textContent=live?L.status+(L.diagnostics?' · уведомлений RPC '+L.diagnostics.notifications+' · кривая '+L.diagnostics.target_events+' · PumpSwap: подтверждено покупок '+(L.diagnostics.amm_buy||0)+', продаж '+(L.diagnostics.amm_sell||0)+' из '+(L.diagnostics.amm_events||0)+' событий AMM'+(L.diagnostics.amm_pending_pools?' · проверка пула':'')+(L.diagnostics.amm_lookup_status?' · '+L.diagnostics.amm_lookup_status:'')+(L.diagnostics.last_error?' · ошибка '+L.diagnostics.last_error:''):'')+(L.diagnostics?.amm_pool?' · пул '+L.diagnostics.amm_pool.slice(0,8)+'…':'')+' · '+L.note+' · медиана возраста события кривой '+(L.lag==null?'нет данных':Math.round(L.lag)+' мс')+' · расчёт '+(L.compute||0).toFixed(2)+' мс · поток '+L.trades:'7 октября 2026 UTC · один счёт на 11 отрезков. В журнале ниже — независимые почасовые прогоны. Выбери сделку и двигай ползунок.';
 $('orders').hidden=live;$('orders').innerHTML=book.map((o,i)=>'<option value="'+i+'">'+clock(o.signal)+' · '+o.kind+' · '+(o.kind==='UNKNOWN'?'стресс ': '')+(o.kind==='SELL'||o.kind==='UNKNOWN'?usd(o.pnl):'—')+'</option>').join('');
 $('rows').innerHTML=book.map((o,i)=>'<tr data-i="'+i+'"><td>'+clock(o.signal)+'</td><td>'+usd(o.size)+'</td><td>'+o.initial+' с</td><td>'+clock(o.buy)+'</td><td>'+clock(o.end)+'</td><td>'+(o.buy&&o.end?o.end-o.buy+' с':'—')+'</td><td>'+o.kind+'</td><td>'+pnlCell(o)+'</td></tr>').reverse().join('')||'<tr><td colspan="8">Нет заявок</td></tr>';
-pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)));showPane()}
+pick(live?book.length-1:Math.max(0,book.findIndex(o=>o.buy&&o.end-o.buy>15)));showPane();renderRisk()}
 function reverse(){let w=$('window').value;
 $('reverse').innerHTML=R.holdout.reverse.map((r,i)=>'<tr><td>'+['3–5','5–10','10–20','20–50','50–100','100+'][i]+'%</td><td>'+r.count+'</td><td>'+r.matched+'</td>'+['buyers','buy_share','change','repeat'].map(k=>'<td>'+r.diff[k+'_'+w+'s'].toFixed(4)+'</td>').join('')+'</tr>').join('')}
 $('window').innerHTML=[1,3,5,7,10,15,30,60].map(i=>'<option value="'+i+'">'+i+' с</option>').join('');$('window').value=10;$('window').onchange=reverse;
 $('orders').onchange=e=>{journalInspect=true;activePane=false;pick(+e.target.value);showPane()};$('slider').oninput=decision;$('rows').onclick=e=>{let tr=e.target.closest('[data-i]');if(!live&&tr){journalInspect=true;activePane=false;pick(+tr.dataset.i);showPane();$('chartarea').scrollIntoView({block:'start'})}};
 $('archive').onclick=()=>{live=false;activePane=null;journalInspect=false;render()};$('stream').onclick=()=>{live=true;activePane=null;render()};new ResizeObserver(draw).observe($('chart'));
-async function main(){[R,A,L,researchOutputs]=await Promise.all(['/results','/examples','/live'].map(get).concat(get('/research-models').catch(()=>null)));live=!!L?.summary;render();reverse();
+async function main(){[R,A,L,researchOutputs,RiskArchive]=await Promise.all(['/results','/examples','/live'].map(get).concat(get('/research-models').catch(()=>null),get('/launch-risk').catch(()=>null)));live=!!L?.summary;render();reverse();
 let v=R.holdout.same_entries;$('comparison').textContent='Адаптивно '+usd(v.adaptive)+' · По плану '+usd(v.initial)+' · 5 с '+usd(v.fixed5)+' · 10 с '+usd(v.fixed10)+' · Oracle 15 с '+usd(v.oracle15);
-if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{try{let u=await get('/live');if(u?.summary&&!frozen){L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}}catch{if(live&&!frozen&&activePane!==false)showResearchModels({isLive:true})}},1000)}}
+if(L!==null&&!L.preview_models){$('stream').disabled=!live;let initial=!live;setInterval(async()=>{try{let u=await get('/live');if(u?.summary&&!frozen){riskFetchFailed=false;L=u;$('stream').disabled=false;if(initial)live=true;initial=false;if(live&&!frozen)render()}}catch{if(live&&!frozen){riskFetchFailed=true;renderRisk();if(activePane!==false)showResearchModels({isLive:true})}}},1000)}}
 main().catch(e=>$('empty').textContent=e.message);
 
-$('home').onclick=()=>scrollTo(0,0);$('models-jump').onclick=()=>{activePane=true;showPane();$(live?'model-compare':'archive-models-host').scrollIntoView({block:'start'})};$('journal').onclick=()=>$('feed').scrollIntoView();$('help').onclick=()=>{live=false;render();$('research').scrollIntoView()};
+$('risk-tab').onclick=()=>showRisk(true);$('home').onclick=()=>{showRisk(false);scrollTo(0,0)};$('models-jump').onclick=()=>{showRisk(false);activePane=true;showPane();$(live?'model-compare':'archive-models-host').scrollIntoView({block:'start'})};$('journal').onclick=()=>{showRisk(false);$('feed').scrollIntoView()};$('help').onclick=()=>{showRisk(false);live=false;render();$('research').scrollIntoView()};
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 $('pause').innerHTML=icon('pause');$('pause').onclick=()=>{frozen=!frozen;$('pause').textContent=frozen?'▶':'Ⅱ';$('pause').title=frozen?'Возобновить экран':'Заморозить экран'};
 $('market').onclick=()=>{activePane=false;showPane()};

@@ -10,6 +10,7 @@ import struct
 import time
 import pumpswap
 from model_view import comparison_frame
+from launch_risk import LaunchRisk
 from mamba_view import LiveVolatility, empty as empty_volatility
 
 PROGRAM='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
@@ -116,6 +117,7 @@ class Monitor:
         self.amm=None
         self.comparison=None
         self.volatility=LiveVolatility(target)
+        self.launch_risk=LaunchRisk(target)
         self.logpath=None
         if target:
             folder=Path(os.environ.get('CENTED_SESSION_DIR',ROOT/'data'/'sessions'))
@@ -241,6 +243,7 @@ class Monitor:
              if prices else None)
         data['cryptomamba_ssm']=self.volatility.step(t,bar,online=self.status=='На связи',
                                                       valid_venue=not amm_mode,now=time.time())
+        data['launch_risk']=self.launch_risk.snapshot(t,online=self.status=='На связи',valid_venue=not amm_mode)
         if self.wait_shadow: data['diagnostics']['wait_shadow']=self.wait_shadow.diagnostic
         if amm_mode:
             data.update(market_source='PumpSwap',points=self.amm.points(),trades=self.amm.count,
@@ -305,7 +308,9 @@ async def run(target=None,limit=None,record=False,monitor=None):
                 subscription_id=reply['result']
                 advance()
                 mon.status='На связи'
-                mon.volatility.reset(connected_at=int(time.time()))
+                connected_at=int(time.time())
+                mon.volatility.reset(connected_at=connected_at)
+                mon.launch_risk.reset(connected_at=connected_at)
                 if mon.wait_shadow: mon.wait_shadow.queue_event('online')
                 print('Подписка подтверждена. Ожидание обменов '+('Pump.fun или PumpSwap (SOL).' if target else 'Pump.fun.'),flush=True)
                 backoff=2
@@ -348,6 +353,8 @@ async def run(target=None,limit=None,record=False,monitor=None):
                             selected.append((mint,tick))
                             if mon.diagnostics['target_events']==1: print('Первый обмен получен:',mint,flush=True)
                     if native_rows:vol_rows.extend(tick for mint,tick in native_rows if mint==target)
+                    if target:
+                        mon.launch_risk.ingest(second,sig,message['params']['result'].get('context',{}).get('slot'),native_rows or (),data.get('logs') or ())
                     if selected:
                         decoded=quotes.clock.stamp()  # after full IDL decode, not merely JSON parsing
                         packet=(rx[1],int(received),message['params']['result'].get('context',{}).get('slot'),sig,data['logs'])
@@ -363,12 +370,14 @@ async def run(target=None,limit=None,record=False,monitor=None):
             if mon.wait_shadow: mon.wait_shadow.queue_event('offline')
             mon.status='Переподключение'
             mon.volatility.reset()
+            mon.launch_risk.reset()
             # The last published number must disappear as soon as the disconnect is known.
             global snapshot
             if snapshot:
                 frame=json.loads(snapshot)
                 if 'cryptomamba_ssm' in frame:
                     frame['cryptomamba_ssm']=empty_volatility('Подписка оборвалась. Собираем новое окно.', 'stale')
+                    frame['launch_risk']=mon.launch_risk.snapshot(int(time.time()),online=False)
                     snapshot=json.dumps(frame,allow_nan=False).encode()
             mon.diagnostics['last_error']=type(exc).__name__  # Exception text can contain a private endpoint URL.
             for a in mon.agents.values():a.windows.clear()
